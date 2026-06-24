@@ -1,0 +1,17 @@
+[Unit]
+Description=Call Analysis Webhook Service
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/call-analyzer
+EnvironmentFile=/opt/call-analyzer/.env
+ExecStart=/opt/call-analyzer/.venv/bin/python -m uvicorn app.api:app --host 0.0.0.0 --port 8000
+Restart=always
+RestartSec=10
+User=call-analyzer
+Group=call-analyzer
+
+[Install]
+WantedBy=multi-user.target
+

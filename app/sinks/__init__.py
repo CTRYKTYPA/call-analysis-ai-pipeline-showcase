@@ -1,0 +1,2 @@
+"""Result output sinks."""
+

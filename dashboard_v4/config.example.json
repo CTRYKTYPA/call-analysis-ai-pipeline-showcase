@@ -1,0 +1,19 @@
+{
+  "title": "Client Fitness",
+  "subtitle": "Operations Dashboard v4",
+  "spreadsheet_id": "replace_with_google_spreadsheet_id",
+  "sheet_gid": "0",
+  "settings_gid": "123456789",
+  "progress_gid": "987654321",
+  "sheet_csv_url": "",
+  "settings_csv_url": "",
+  "progress_csv_url": "",
+  "settings_edit_url": "",
+  "port": 8765,
+  "refresh_interval_seconds": 300,
+  "target_score": 7.0,
+  "min_client_words": 10,
+  "gigachat_key": "replace_with_gigachat_authorization_key",
+  "gigachat_scope": "GIGACHAT_API_B2B",
+  "gigachat_model": "GigaChat"
+}

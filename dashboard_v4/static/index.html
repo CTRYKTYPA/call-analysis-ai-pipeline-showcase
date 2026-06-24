@@ -1,0 +1,2047 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Operations Dashboard — Аналитика звонков</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;color:#1a1a1a;background:#f0f0ec;min-height:100vh}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+.dash{max-width:1300px;margin:0 auto;background:#f0f0ec}
+
+/* TOPBAR */
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:0 24px;height:54px;background:#fff;border-bottom:1px solid #e5e5e0;position:sticky;top:0;z-index:200;gap:16px}
+.logo{font-size:15px;font-weight:700;letter-spacing:.3px;white-space:nowrap}
+.logo span{color:#1D9E75}
+.topbar-center{display:flex;align-items:center;gap:10px;flex:1;justify-content:center}
+.date-range-btn{display:flex;align-items:center;gap:8px;padding:6px 14px;border:1px solid #d0d0c8;border-radius:8px;background:#fff;cursor:pointer;font-size:13px;color:#1a1a1a;transition:all .15s}
+.date-range-btn:hover{border-color:#aaa;background:#f9f9f6}
+.topbar-right{display:flex;align-items:center;gap:12px}
+.live-dot{display:flex;align-items:center;gap:5px;font-size:11px;color:#1D9E75;background:#E1F5EE;padding:4px 10px;border-radius:20px}
+.live-dot .dot{width:6px;height:6px;border-radius:50%;background:#1D9E75;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.refresh-btn{font-size:12px;padding:5px 12px;border:1px solid #d0d0c8;border-radius:8px;background:#fff;cursor:pointer;color:#888;transition:all .15s}
+.refresh-btn:hover{border-color:#1D9E75;color:#1D9E75}
+.last-upd{font-size:11px;color:#aaa}
+
+/* CALENDAR POPOVER */
+.cal-popover{position:absolute;top:58px;left:50%;transform:translateX(-50%);background:#fff;border:1px solid #e0e0d8;border-radius:14px;box-shadow:0 8px 32px rgba(0,0,0,.12);z-index:300;padding:20px;display:none;min-width:560px}
+.cal-popover.open{display:flex;flex-direction:column;gap:16px}
+.cal-row{display:flex;gap:20px}
+.cal-month{flex:1}
+.cal-month-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.cal-nav{background:none;border:none;cursor:pointer;font-size:16px;color:#888;padding:4px 8px;border-radius:6px}
+.cal-nav:hover{background:#f5f5f2;color:#1a1a1a}
+.cal-month-name{font-size:13px;font-weight:500}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.cal-day-name{font-size:10px;color:#aaa;text-align:center;padding:4px 0;font-weight:500}
+.cal-day{font-size:12px;text-align:center;padding:5px 0;border-radius:6px;cursor:pointer;color:#1a1a1a;transition:all .1s}
+.cal-day:hover{background:#f0f0ec}
+.cal-day.empty{color:transparent;cursor:default}
+.cal-day.start,.cal-day.end{background:#1D9E75;color:#fff;font-weight:500}
+.cal-day.in-range{background:#E1F5EE;color:#0F6E56}
+.cal-day.today{font-weight:700;color:#1D9E75}
+.cal-presets{display:flex;gap:8px;flex-wrap:wrap}
+.cal-preset{font-size:12px;padding:5px 12px;border:1px solid #d0d0c8;border-radius:20px;cursor:pointer;color:#555;background:#fff;transition:all .15s}
+.cal-preset:hover{border-color:#1D9E75;color:#1D9E75}
+.cal-preset.act{border-color:#1D9E75;background:#E1F5EE;color:#0F6E56;font-weight:500}
+.cal-footer{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.cal-input-row{display:flex;align-items:center;gap:8px;font-size:13px}
+.cal-input{padding:5px 10px;border:1px solid #d0d0c8;border-radius:8px;font-size:13px;width:110px;color:#1a1a1a}
+.cal-apply{padding:7px 18px;background:#1D9E75;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:13px;font-weight:500}
+.cal-apply:hover{background:#0F6E56}
+.cal-cancel{padding:7px 14px;background:none;border:1px solid #d0d0c8;border-radius:8px;cursor:pointer;font-size:13px;color:#888}
+
+/* TABS */
+.tabs{display:flex;background:#fff;border-bottom:1px solid #e5e5e0;padding:0 24px;overflow-x:auto}
+.tab{padding:11px 16px;font-size:13px;color:#888;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;transition:all .15s}
+.tab:hover{color:#444}
+.tab.act{color:#1a1a1a;font-weight:500;border-bottom:2px solid #1D9E75}
+
+/* PAGES */
+.page{display:none;padding:20px 24px}
+.page.act{display:block}
+
+/* SEGMENT TABS */
+.seg-tabs{display:flex;gap:0;background:#f0f0ec;border-radius:10px;padding:3px;width:fit-content}
+.seg-tab{padding:6px 18px;font-size:12px;font-weight:500;color:#888;cursor:pointer;border-radius:8px;transition:all .15s}
+.seg-tab.act{background:#fff;color:#1a1a1a;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+
+/* KPI CARDS */
+.kpi-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:#fff;border-radius:10px;padding:14px 16px;border:1px solid #e5e5e0}
+.kpi .lbl{font-size:11px;color:#aaa;margin-bottom:5px;text-transform:uppercase;letter-spacing:.4px}
+.kpi .val{font-size:24px;font-weight:600;line-height:1.1}
+.kpi .sub{font-size:11px;color:#aaa;margin-top:4px;display:flex;align-items:center;gap:4px}
+.kpi .sub.up{color:#0F6E56}.kpi .sub.dn{color:#A32D2D}
+.grn{color:#0F6E56}.amb{color:#BA7517}.red{color:#A32D2D}
+
+/* CHART CARDS */
+.charts-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.card{background:#fff;border:1px solid #e5e5e0;border-radius:12px;padding:16px}
+.card-title{font-size:13px;font-weight:500;margin-bottom:12px}
+.card-sub{font-size:11px;color:#aaa;margin-top:-8px;margin-bottom:10px}
+.leg{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;font-size:11px;color:#888}
+.leg span{display:flex;align-items:center;gap:4px}
+.ld{width:10px;height:10px;border-radius:2px;flex-shrink:0}
+
+/* AI CARDS */
+.ai-card{background:#fff;border:1px solid #e5e5e0;border-radius:12px;padding:18px;margin-bottom:16px}
+.ai-card-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.ai-card-title{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500}
+.ai-badge{background:#EEEDFE;color:#534AB7;font-size:11px;padding:2px 8px;border-radius:20px;font-weight:500}
+.ai-refresh-btn{display:flex;align-items:center;gap:6px;padding:6px 14px;background:linear-gradient(135deg,#534AB7,#7B6FD0);color:#fff;border:none;border-radius:8px;font-size:12px;font-weight:500;cursor:pointer;transition:all .2s;font-family:inherit}
+.ai-refresh-btn:hover{background:linear-gradient(135deg,#3d3491,#5a51b0);transform:translateY(-1px);box-shadow:0 4px 12px rgba(83,74,183,.3)}
+.ai-refresh-btn:disabled{background:#ccc;cursor:wait;transform:none;box-shadow:none}
+.ai-loading{display:flex;align-items:center;gap:10px;padding:14px;background:#EEEDFE;border-radius:10px;font-size:13px;color:#534AB7;margin-bottom:12px}
+.ai-spinner{width:18px;height:18px;border:2px solid #c9c6f0;border-top-color:#534AB7;border-radius:50%;animation:spin .7s linear infinite;flex-shrink:0}
+.ai-insights{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.ai-insight{border-radius:10px;padding:12px 14px;border-left:3px solid}
+.ai-insight.warn{background:#FAEEDA;border-color:#EF9F27}
+.ai-insight.danger{background:#FCEBEB;border-color:#E24B4A}
+.ai-insight.ok{background:#EAF3DE;border-color:#639922}
+.ai-insight .ai-i-title{font-size:11px;font-weight:700;margin-bottom:5px;text-transform:uppercase;letter-spacing:.3px}
+.ai-insight.warn .ai-i-title{color:#854F0B}
+.ai-insight.danger .ai-i-title{color:#A32D2D}
+.ai-insight.ok .ai-i-title{color:#3B6D11}
+.ai-insight p{font-size:12px;line-height:1.6;color:#444}
+.ai-summary{background:#f5f5f2;border-radius:8px;padding:12px 14px;font-size:12px;line-height:1.7;color:#555;margin-top:12px}
+.ai-summary strong{color:#1a1a1a}
+
+/* MANAGER TABLE */
+.mgr-table{width:100%;border-collapse:collapse;font-size:13px}
+.mgr-table th{text-align:left;padding:9px 10px;font-weight:500;font-size:11px;color:#aaa;border-bottom:1px solid #e5e5e0;text-transform:uppercase;letter-spacing:.3px;cursor:pointer;white-space:nowrap}
+.mgr-table th:hover{color:#1a1a1a}
+.mgr-table td{padding:9px 10px;border-bottom:1px solid #e5e5e0;vertical-align:middle}
+.mgr-table tr:last-child td{border-bottom:none}
+.mgr-table tr.mgr-row:hover td{background:#f9f9f6;cursor:pointer}
+.mgr-table tr.mgr-row.sel td{background:#f0faf6}
+.sbar{height:6px;border-radius:3px;background:#f0f0ec;display:inline-block;vertical-align:middle;margin-right:6px;width:56px}
+.sfill{height:100%;border-radius:3px}
+
+/* HORIZ BAR */
+.hbar-row{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.hbar-lbl{font-size:12px;color:#666;width:180px;text-align:right;flex-shrink:0}
+.hbar-wrap{flex:1;height:14px;background:#f0f0ec;border-radius:7px;overflow:hidden}
+.hbar-fill{height:100%;border-radius:7px;transition:width .4s}
+.hbar-val{font-size:12px;font-weight:500;width:36px;flex-shrink:0;color:#444}
+
+/* BADGES */
+.badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:500}
+.b-new{background:#EEEDFE;color:#534AB7}
+.b-ren{background:#FAEEDA;color:#854F0B}
+.b-svc{background:#F1EFE8;color:#5F5E5A}
+.b-in{background:#E1F5EE;color:#0F6E56}
+
+/* FILTER ROW */
+.filter-row{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:center}
+.filter-row select,.filter-row input{font-size:12px;padding:6px 10px;border:1px solid #d0d0c8;border-radius:8px;background:#fff;color:#1a1a1a}
+
+/* CALLS TABLE */
+.calls-table{width:100%;border-collapse:collapse;font-size:12px}
+.calls-table th{text-align:left;padding:8px 10px;font-weight:500;font-size:11px;color:#aaa;border-bottom:1px solid #e5e5e0;text-transform:uppercase;letter-spacing:.3px;cursor:pointer;white-space:nowrap;background:#f9f9f6}
+.calls-table th:hover{color:#1a1a1a}
+.calls-table td{padding:8px 10px;border-bottom:1px solid #e5e5e0;color:#444;white-space:nowrap}
+.calls-table tr:hover td{background:#fafaf8}
+
+/* RADAR */
+.radar-wrap{position:relative;height:240px;width:100%}
+
+/* TWO COL */
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+
+/* LOADING */
+#loading-overlay{position:fixed;inset:0;background:#f0f0ec;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:1000}
+#loading-overlay.hidden{display:none}
+.spinner{width:40px;height:40px;border:3px solid #e5e5e0;border-top-color:#1D9E75;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ERROR */
+.err-banner{background:#FCEBEB;border:1px solid #E24B4A;border-radius:10px;padding:14px 18px;color:#A32D2D;font-size:13px;margin:20px 24px;display:none}
+.err-banner.on{display:block}
+
+/* PAGER */
+.pager{display:flex;align-items:center;gap:6px;padding:12px 0 0}
+.pager-btn{padding:4px 10px;border:1px solid #d0d0c8;border-radius:6px;background:#fff;font-size:12px;cursor:pointer;color:#666;transition:all .15s}
+.pager-btn:hover,.pager-btn.act{background:#1D9E75;color:#fff;border-color:#1D9E75}
+.pager-info{font-size:12px;color:#aaa;flex:1;text-align:center}
+
+/* TRANSCRIPT MODAL */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:500;display:none;align-items:flex-start;justify-content:center;padding-top:60px}
+.modal-overlay.open{display:flex}
+.modal-box{background:#fff;border-radius:14px;padding:24px 28px;max-width:760px;width:92%;max-height:80vh;overflow-y:auto;position:relative;box-shadow:0 12px 40px rgba(0,0,0,.18)}
+.modal-close{position:absolute;top:14px;right:18px;font-size:22px;background:none;border:none;cursor:pointer;color:#bbb;line-height:1}
+.modal-close:hover{color:#1a1a1a}
+.modal-section{margin-top:14px;padding-top:14px;border-top:1px solid #f0f0ec}
+.modal-section-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.4px;color:#aaa;margin-bottom:8px}
+.transcript-text{font-size:12px;line-height:1.85;color:#444;background:#f9f9f6;border-radius:8px;padding:12px 14px;white-space:pre-wrap;max-height:600px;overflow-y:auto}
+
+/* TOP TOPICS */
+.topic-item{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #f5f5f2}
+.topic-item:last-child{border-bottom:none}
+.topic-rank{font-size:11px;color:#aaa;width:18px;text-align:center;flex-shrink:0}
+.topic-label{flex:1;font-size:12px;color:#333}
+.topic-bar-wrap{width:120px;height:7px;background:#f0f0ec;border-radius:4px;overflow:hidden;flex-shrink:0}
+.topic-bar-fill{height:100%;border-radius:4px;background:#534AB7;transition:width .4s}
+.topic-count{font-size:12px;font-weight:600;color:#534AB7;width:30px;text-align:right;flex-shrink:0}
+.calls-table tr.expandable-row:hover td{cursor:pointer;background:#f5f5ff}
+.expand-row-detail td{padding:0!important;border-bottom:1px solid #e5e5e0}
+.expand-inner{padding:14px 16px;background:#f9f9f6;font-size:12px;line-height:1.75;color:#555;display:none}
+.expand-inner.open{display:block}
+
+/* AI CALL ANALYSIS */
+.ai-call-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;background:linear-gradient(135deg,#534AB7,#7B6FD0);color:#fff;border:none;border-radius:8px;font-size:11px;font-weight:600;cursor:pointer;transition:all .2s;font-family:inherit;letter-spacing:.2px}
+.ai-call-btn:hover{background:linear-gradient(135deg,#3d3491,#5a51b0);transform:translateY(-1px);box-shadow:0 4px 12px rgba(83,74,183,.25)}
+.ai-call-btn:disabled{background:#bbb;cursor:wait;transform:none;box-shadow:none}
+.ai-call-result{margin-top:12px;border-radius:10px;border:1px solid #d4d0f5;background:#faf9ff;overflow:hidden}
+.ai-call-result-header{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#EEEDFE;border-bottom:1px solid #d4d0f5;font-size:11px;font-weight:700;color:#534AB7;text-transform:uppercase;letter-spacing:.4px}
+.ai-call-result-body{padding:12px 14px}
+.ai-call-scores{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.ai-call-score-chip{font-size:11px;padding:3px 10px;border-radius:12px;font-weight:600}
+.ai-call-total{font-size:15px;font-weight:700;padding:3px 12px;border-radius:12px}
+.ai-call-text-block{margin-bottom:8px;padding:9px 12px;border-radius:7px;border-left:3px solid}
+.ai-call-text-block.resume{background:#EEEDFE;border-color:#534AB7}
+.ai-call-text-block.error{background:#FCEBEB;border-color:#E24B4A}
+.ai-call-text-block.tip{background:#EAF3DE;border-color:#639922}
+.ai-call-text-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#888;margin-bottom:4px}
+.ai-call-text-val{font-size:12px;line-height:1.65;color:#333}
+.ai-call-meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid #e8e8f0}
+.ai-call-meta-chip{font-size:11px;padding:3px 10px;border-radius:20px;border:1px solid #ddd;color:#555}
+.ai-call-loading{display:flex;align-items:center;gap:8px;padding:12px 14px;font-size:12px;color:#534AB7;background:#EEEDFE;border-radius:8px;margin-top:12px}
+.ai-call-err{padding:10px 14px;background:#FCEBEB;border-radius:8px;font-size:12px;color:#A32D2D;margin-top:12px}
+
+/* ADMIN */
+.admin-grid{display:grid;grid-template-columns:1.4fr .8fr;gap:12px;margin-bottom:12px}
+.prompt-box{background:#f9f9f6;border:1px solid #e5e5e0;border-radius:10px;padding:14px;white-space:pre-wrap;font-size:12px;line-height:1.7;color:#444;max-height:420px;overflow:auto}
+.admin-kv{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.admin-stat{background:#fff;border:1px solid #e5e5e0;border-radius:10px;padding:14px}
+.admin-stat .lbl{font-size:11px;color:#aaa;margin-bottom:6px;text-transform:uppercase;letter-spacing:.3px}
+.admin-stat .val{font-size:18px;font-weight:600;color:#1a1a1a}
+.admin-stat .sub{font-size:11px;color:#888;margin-top:6px}
+.admin-table{width:100%;border-collapse:collapse;font-size:12px}
+.admin-table th,.admin-table td{padding:10px 12px;border-bottom:1px solid #e5e5e0;text-align:left;vertical-align:top}
+.admin-table th{font-size:11px;color:#aaa;text-transform:uppercase;letter-spacing:.3px;font-weight:600}
+.admin-table tr:last-child td{border-bottom:none}
+.muted{color:#888}
+
+@media(max-width:900px){.kpi-row{grid-template-columns:repeat(3,1fr)}.charts-row,.two-col,.admin-grid,.admin-kv{grid-template-columns:1fr}.ai-insights{grid-template-columns:1fr}.cal-popover{min-width:320px}.cal-row{flex-direction:column}}
+@media(max-width:600px){.kpi-row{grid-template-columns:repeat(2,1fr)}.topbar{padding:0 14px}.page{padding:14px}}
+</style>
+</head>
+<body>
+
+<!-- LOADING -->
+<div id="loading-overlay">
+  <div class="spinner"></div>
+  <div style="font-size:14px;color:#888">Загружаем данные из Google Sheets…</div>
+</div>
+
+<div class="dash">
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo"><span id="dashboard-title-main">Client Fitness</span> &nbsp;<span id="dashboard-title-sub" style="color:#aaa;font-weight:400;font-size:13px">· Operations Dashboard</span></div>
+  <div class="topbar-center">
+    <button class="date-range-btn" onclick="toggleCal()" id="date-btn">
+      📅 <span id="date-label">загрузка…</span> <span style="color:#aaa;font-size:11px">▼</span>
+    </button>
+  </div>
+  <div class="topbar-right">
+    <div class="live-dot"><div class="dot"></div> Live</div>
+    <button class="refresh-btn" onclick="reloadData()">↻ Обновить</button>
+    <span class="last-upd" id="last-upd"></span>
+  </div>
+</div>
+
+<!-- CALENDAR -->
+<div class="cal-popover" id="cal-popover">
+  <div class="cal-presets" id="cal-presets">
+    <span class="cal-preset" onclick="setPreset(7,'7 дней',this)">7 дней</span>
+    <span class="cal-preset" onclick="setPreset(14,'14 дней',this)">14 дней</span>
+    <span class="cal-preset act" onclick="setPreset(30,'30 дней',this)">30 дней</span>
+    <span class="cal-preset" onclick="setPreset(90,'90 дней',this)">90 дней</span>
+    <span class="cal-preset" onclick="setPreset('all','Всё время',this)">Всё время</span>
+  </div>
+  <div class="cal-row" id="cal-grid-row"></div>
+  <div class="cal-footer">
+    <div class="cal-input-row">
+      <input class="cal-input" id="cal-from-inp" placeholder="дд.мм.гггг" maxlength="10">
+      <span style="color:#aaa">—</span>
+      <input class="cal-input" id="cal-to-inp" placeholder="дд.мм.гггг" maxlength="10">
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="cal-cancel" onclick="closeCal()">Отмена</button>
+      <button class="cal-apply" onclick="applyCal()">Применить</button>
+    </div>
+  </div>
+</div>
+
+<!-- ERROR -->
+<div class="err-banner" id="err-banner"></div>
+
+<!-- TABS -->
+<div class="tabs">
+  <div class="tab act" onclick="showTab(0)">Общая аналитика</div>
+  <div class="tab" onclick="showTab(1)">Рейтинг менеджеров</div>
+  <div class="tab" onclick="showTab(2)">Критерии оценки</div>
+  <div class="tab" onclick="showTab(3)">Транскрипты</div>
+  <div class="tab" onclick="showTab(4)">Сервис и обращения</div>
+  <div class="tab" onclick="showTab(5)">Администрирование</div>
+</div>
+
+<!-- ===== PAGE 0: ОБЩАЯ АНАЛИТИКА ===== -->
+<div id="p0" class="page act">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+    <div class="seg-tabs" id="seg0">
+      <div class="seg-tab act" onclick="setSeg(0,'all',this)">Все звонки</div>
+      <div class="seg-tab" onclick="setSeg(0,'новый_клиент',this)">Новые клиенты</div>
+      <div class="seg-tab" onclick="setSeg(0,'продление',this)">Продление</div>
+      <div class="seg-tab" onclick="setSeg(0,'входящий_вопрос',this)">Входящие вопросы</div>
+    </div>
+  </div>
+  <div class="kpi-row" id="kpi-row0"></div>
+  <div class="charts-row">
+    <div class="card">
+      <div class="card-title">Звонки по типу за период</div>
+      <div class="leg">
+        <span><span class="ld" style="background:#534AB7"></span>новый клиент</span>
+        <span><span class="ld" style="background:#1D9E75"></span>продление</span>
+        <span><span class="ld" style="background:#888780"></span>входящий вопрос</span>
+      </div>
+      <div style="position:relative;height:200px"><canvas id="c_type"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Средний балл по дням</div>
+      <div class="leg">
+        <span><span class="ld" style="background:#1D9E75"></span>средний балл</span>
+        <span><span class="ld" style="background:#534AB7;border-radius:0"></span>цель 7.0</span>
+      </div>
+      <div style="position:relative;height:200px"><canvas id="c_trend"></canvas></div>
+    </div>
+  </div>
+  <div class="charts-row">
+    <div class="card">
+      <div class="card-title">Активность менеджеров</div>
+      <div class="card-sub">Количество звонков за период</div>
+      <div style="position:relative;height:200px"><canvas id="c_mgr_calls"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Длительность звонков</div>
+      <div class="card-sub">Распределение по продолжительности (сек)</div>
+      <div style="position:relative;height:200px"><canvas id="c_duration"></canvas></div>
+    </div>
+  </div>
+  <!-- ТОП ВОЗРАЖЕНИЙ -->
+  <div class="card" id="obj-card" style="margin-bottom:16px">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+      <div style="font-size:13px;font-weight:500" id="obj-card-title">🚧 Топ возражений</div>
+      <span style="font-size:11px;color:#aaa" id="obj-card-sub">из транскриптов и текстовых колонок</span>
+    </div>
+    <div id="obj-list-0" style="min-height:40px"></div>
+  </div>
+
+  <div class="ai-card" id="ai-block">
+    <div class="ai-card-header">
+      <div class="ai-card-title">🤖 ИИ-анализ отдела <span class="ai-badge" id="ai-badge">Авто</span></div>
+      <button class="ai-refresh-btn" id="ai-analyze-btn" onclick="requestGigaChat()">
+        ✨ Запросить анализ у GigaChat
+      </button>
+    </div>
+    <div id="ai-status" style="display:none"></div>
+    <div class="ai-insights" id="ai-insights"></div>
+    <div class="ai-summary" id="ai-summary"></div>
+  </div>
+</div>
+
+<!-- ===== PAGE 1: РЕЙТИНГ МЕНЕДЖЕРОВ ===== -->
+<div id="p1" class="page">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+    <div class="seg-tabs" id="seg1">
+      <div class="seg-tab act" onclick="setSeg(1,'all',this)">Все звонки</div>
+      <div class="seg-tab" onclick="setSeg(1,'новый_клиент',this)">Новые клиенты</div>
+      <div class="seg-tab" onclick="setSeg(1,'продление',this)">Продление</div>
+    </div>
+  </div>
+  <div class="two-col">
+    <div class="card" style="margin-bottom:0">
+      <div class="card-title">Рейтинг менеджеров</div>
+      <table class="mgr-table">
+        <thead><tr>
+          <th>#</th>
+          <th>Менеджер</th>
+          <th>Звонков</th>
+          <th>Ср. балл ▼</th>
+          <th>Мин/звонок</th>
+        </tr></thead>
+        <tbody id="mgr-tbody"></tbody>
+      </table>
+    </div>
+    <div class="card" style="margin-bottom:0">
+      <div class="card-title" id="radar-title">Профиль менеджера</div>
+      <div class="card-sub">Нажмите на строку в таблице</div>
+      <div class="radar-wrap"><canvas id="c_radar"></canvas></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:12px">
+    <div class="card-title">Сравнение менеджеров по среднему баллу</div>
+    <div style="position:relative;height:220px"><canvas id="c_mgr_comp"></canvas></div>
+  </div>
+  <div class="ai-card" style="margin-top:12px">
+    <div class="ai-card-header">
+      <div class="ai-card-title">🤖 ИИ-анализ по менеджерам <span class="ai-badge" id="ai-mgr-badge">Авто</span></div>
+      <button class="ai-refresh-btn" onclick="requestGigaChat('mgr')">✨ GigaChat</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px" id="ai-mgr-insights"></div>
+  </div>
+</div>
+
+<!-- ===== PAGE 2: КРИТЕРИИ ОЦЕНКИ ===== -->
+<div id="p2" class="page">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+    <div class="seg-tabs" id="seg2">
+      <div class="seg-tab act" onclick="setSeg(2,'all',this)">Все звонки</div>
+      <div class="seg-tab" onclick="setSeg(2,'новый_клиент',this)">Новые клиенты</div>
+      <div class="seg-tab" onclick="setSeg(2,'продление',this)">Продление</div>
+    </div>
+  </div>
+  <div class="charts-row">
+    <div class="card">
+      <div class="card-title">Средний балл по критериям</div>
+      <div class="card-sub">Все менеджеры · выбранный период и сегмент</div>
+      <div id="criteria-bars"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Сравнение критериев по менеджерам</div>
+      <div style="position:relative;height:280px"><canvas id="c_crit_comp"></canvas></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">Средний балл по дням — топ критерии</div>
+    <div class="leg" id="crit-trend-leg"></div>
+    <div style="position:relative;height:220px"><canvas id="c_crit_trend"></canvas></div>
+  </div>
+</div>
+
+<!-- ===== PAGE 3: ТРАНСКРИПТЫ ===== -->
+<div id="p3" class="page">
+  <div class="filter-row">
+    <select id="f-type" onchange="renderCallsTable()"><option value="">Все типы</option></select>
+    <select id="f-direction" onchange="renderCallsTable()"><option value="">Все направления</option></select>
+    <select id="f-mgr" onchange="renderCallsTable()"><option value="">Все менеджеры</option></select>
+    <select id="f-score" onchange="renderCallsTable()">
+      <option value="">Любой балл</option>
+      <option value="high">Высокий (≥7)</option>
+      <option value="mid">Средний (5–7)</option>
+      <option value="low">Низкий (&lt;5)</option>
+    </select>
+    <input id="f-search" placeholder="Поиск…" oninput="renderCallsTable()" style="min-width:160px">
+    <button class="refresh-btn" onclick="resetFilters()">Сбросить</button>
+    <span id="calls-count" style="font-size:12px;color:#aaa;margin-left:auto"></span>
+  </div>
+  <div class="card" style="padding:0;overflow:hidden">
+    <div style="overflow-x:auto">
+      <table class="calls-table">
+        <thead id="calls-thead"></thead>
+        <tbody id="calls-tbody"></tbody>
+      </table>
+    </div>
+    <div style="padding:0 16px 16px;border-top:1px solid #e5e5e0;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <div class="pager-info" id="pager-info"></div>
+      <div style="display:flex;gap:4px" id="pager-btns"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== PAGE 4: СЕРВИС И ОБРАЩЕНИЯ ===== -->
+<div id="p4" class="page">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+    <div class="seg-tabs" id="seg4">
+      <div class="seg-tab act" onclick="setSvcSeg('all',this)">Все сервисные</div>
+      <div class="seg-tab" onclick="setSvcSeg('входящий_вопрос',this)">Входящие вопросы</div>
+      <div class="seg-tab" onclick="setSvcSeg('ничего_не_произошло',this)">Ничего не произошло</div>
+    </div>
+  </div>
+  <div class="kpi-row" id="kpi-svc"></div>
+  <div class="two-col" style="margin-bottom:12px">
+    <div class="card">
+      <div class="card-title">Топ обращений за период</div>
+      <div class="card-sub">По теме / краткому итогу звонка</div>
+      <div id="svc-topics"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Динамика сервисных звонков</div>
+      <div style="position:relative;height:220px"><canvas id="c_svc_trend"></canvas></div>
+    </div>
+  </div>
+  <div class="ai-card" style="margin-bottom:12px">
+    <div class="ai-card-header">
+      <div class="ai-card-title">🤖 ИИ-анализ сервисных обращений <span class="ai-badge" id="ai-svc-badge">Авто</span></div>
+      <button class="ai-refresh-btn" onclick="requestGigaChat('svc')">✨ Анализ GigaChat</button>
+    </div>
+    <div id="ai-svc-status" style="display:none"></div>
+    <div class="ai-insights" id="ai-svc-insights"></div>
+    <div class="ai-summary" id="ai-svc-summary" style="display:none"></div>
+  </div>
+  <div class="card" style="padding:0;overflow:hidden">
+    <div style="padding:12px 16px;border-bottom:1px solid #e5e5e0;font-size:13px;font-weight:500">Обращения</div>
+    <div style="overflow-x:auto">
+      <table class="calls-table">
+        <thead id="svc-calls-thead"></thead>
+        <tbody id="svc-calls-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ===== PAGE 5: АДМИНИСТРИРОВАНИЕ ===== -->
+<div id="p5" class="page">
+  <div class="admin-grid">
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap">
+        <div>
+          <div class="card-title" style="margin-bottom:4px">Текущий промпт</div>
+          <div class="card-sub" style="margin:0">Настройки → ячейка A1</div>
+        </div>
+        <a id="settings-edit-link" class="refresh-btn" href="#" target="_blank" rel="noreferrer">Редактировать</a>
+      </div>
+      <div class="prompt-box" id="admin-prompt">Нет данных</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Параметры системы</div>
+      <div class="admin-kv" id="admin-kv">
+        <div class="admin-stat"><div class="lbl">Мин. длительность</div><div class="val">—</div></div>
+        <div class="admin-stat"><div class="lbl">Мин. слов клиента</div><div class="val">—</div></div>
+        <div class="admin-stat"><div class="lbl">Анализ</div><div class="val">—</div></div>
+        <div class="admin-stat"><div class="lbl">Промпт изменен</div><div class="val">—</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="card">
+      <div class="card-title">Пакетная обработка</div>
+      <table class="admin-table">
+        <tbody id="admin-progress-table">
+          <tr><th>Обработано</th><td>—</td></tr>
+          <tr><th>Осталось</th><td>—</td></tr>
+          <tr><th>Ошибок</th><td>—</td></tr>
+          <tr><th>Последний запуск</th><td>—</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-title">Контур v4</div>
+      <table class="admin-table">
+        <tbody id="admin-meta-table">
+          <tr><th>Целевой балл</th><td>—</td></tr>
+          <tr><th>Автообновление</th><td>—</td></tr>
+          <tr><th>Источник данных</th><td>Google Sheets CSV</td></tr>
+          <tr><th>Ссылка на настройки</th><td><a id="settings-edit-link-inline" href="#" target="_blank" rel="noreferrer">Открыть</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+</div><!-- .dash -->
+
+<!-- TRANSCRIPT MODAL -->
+<div class="modal-overlay" id="transcript-modal" onclick="closeModal(event)">
+  <div class="modal-box">
+    <button class="modal-close" onclick="document.getElementById('transcript-modal').classList.remove('open')">×</button>
+    <div id="modal-content"></div>
+  </div>
+</div>
+
+<script>
+// ====================================================
+// CONFIG
+// ====================================================
+const API_URL = '/api/data';
+const META_URL = '/api/meta';
+const ADMIN_URL = '/api/admin';
+let REFRESH_INTERVAL = 5 * 60 * 1000;
+let TARGET_SCORE = 7.0;
+const COLORS_MGR = ['#534AB7','#1D9E75','#EF9F27','#E24B4A','#185FA5','#9B59B6','#16A085'];
+
+// ====================================================
+// STATE
+// ====================================================
+let allRows = [], headers = [], colIdx = {};
+let calFrom = null, calTo = null;
+let calMonth1, calMonth2;
+let calPickState = 0, calTmpFrom = null;
+let seg = {0:'all', 1:'all', 2:'all'};
+let scoreCols = [];
+let managers = [];
+let callsPage = 0;
+const CALLS_PAGE_SIZE = 50;
+let callsFiltered = [];
+let charts = {};
+let radarChart = null;
+let mgrStatsCache = []; // глобальное хранилище данных менеджеров для радара
+let dashboardMeta = {};
+let adminData = null;
+let refreshTimer = null;
+
+// ── GigaChat cache ─────────────────────────────────────────────────────────
+// Ключ кэша = mode + '_' + segment, например 'main_all', 'main_новый_клиент'
+// Это позволяет сохранять результат для каждого сегмента отдельно
+// и не терять его при переключении Все / Новые / Продление
+const gcCache = {};
+
+const GC_IDS = {
+  main: { ins:'ai-insights',     sum:'ai-summary',     badge:'ai-badge',     status:'ai-status'     },
+  mgr:  { ins:'ai-mgr-insights', sum:null,             badge:'ai-mgr-badge', status:null            },
+  svc:  { ins:'ai-svc-insights', sum:'ai-svc-summary', badge:'ai-svc-badge', status:'ai-svc-status' },
+};
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function applyMeta(meta) {
+  if (!meta) return;
+  dashboardMeta = meta;
+  if (typeof meta.target_score === 'number') TARGET_SCORE = meta.target_score;
+  if (typeof meta.refresh_interval_seconds === 'number') {
+    REFRESH_INTERVAL = meta.refresh_interval_seconds * 1000;
+  }
+  const mainTitle = document.getElementById('dashboard-title-main');
+  const subTitle = document.getElementById('dashboard-title-sub');
+  if (mainTitle && meta.title) mainTitle.textContent = meta.title;
+  if (subTitle && meta.subtitle) subTitle.textContent = '· ' + meta.subtitle;
+  scheduleAutoRefresh();
+}
+
+async function loadMetaAndAdmin() {
+  const [metaResp, adminResp] = await Promise.all([
+    fetch(META_URL + '?_=' + Date.now()),
+    fetch(ADMIN_URL + '?_=' + Date.now()),
+  ]);
+  if (metaResp.ok) {
+    applyMeta(await metaResp.json());
+  }
+  if (adminResp.ok) {
+    adminData = await adminResp.json();
+  }
+}
+
+function scheduleAutoRefresh() {
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = setInterval(() => { reloadData(); }, REFRESH_INTERVAL);
+}
+
+function gcKey(mode) {
+  // Для каждого режима строим уникальный ключ с учётом текущего сегмента
+  if (mode === 'main') return 'main_' + (seg[0] || 'all');
+  if (mode === 'mgr')  return 'mgr_'  + (seg[1] || 'all');
+  if (mode === 'svc')  return 'svc_'  + svcSeg;
+  return mode;
+}
+
+function saveGcResult(mode, insightsHTML, summaryHTML, badgeState) {
+  gcCache[gcKey(mode)] = { insightsHTML, summaryHTML, badgeState };
+}
+
+function restoreGcResult(mode) {
+  const c = gcCache[gcKey(mode)];
+  if (!c) return false;
+  const id = GC_IDS[mode]; if (!id) return false;
+  const insEl    = document.getElementById(id.ins);
+  const sumEl    = id.sum    ? document.getElementById(id.sum)    : null;
+  const badgeEl  =             document.getElementById(id.badge);
+  const statusEl = id.status ? document.getElementById(id.status) : null;
+  if (insEl)   insEl.innerHTML = c.insightsHTML;
+  if (sumEl && c.summaryHTML) { sumEl.innerHTML = c.summaryHTML; sumEl.style.display = ''; }
+  if (statusEl) statusEl.style.display = 'none';
+  if (badgeEl && c.badgeState) {
+    badgeEl.textContent      = c.badgeState.text;
+    badgeEl.style.background = c.badgeState.bg;
+    badgeEl.style.color      = c.badgeState.color;
+  }
+  return true;
+}
+
+// Сбрасываем весь кэш только при смене периода — смена сегмента НЕ сбрасывает
+function clearGcCache() { Object.keys(gcCache).forEach(k => delete gcCache[k]); }
+
+// ── Флаги "нужна перерисовка" для ленивых вкладок ──────────────────────────
+// Вкладка 4 перерисовывается только когда изменились данные, а не при каждом
+// переходе — иначе GigaChat результат стирается.
+let page4NeedsRender = true;
+function markPagesStale() { page4NeedsRender = true; }
+
+// ====================================================
+// COLUMN HELPERS
+// ====================================================
+function initCols(hdrs) {
+  headers = hdrs;
+  colIdx = {};
+  hdrs.forEach((h,i) => { colIdx[h.toUpperCase().trim()] = i; });
+
+  // Detect score columns (criteria 1-10)
+  const candidates = [
+    'ПРИВЕТСТВИЕ','ПОТРЕБНОСТЬ','ПРЕЗЕНТАЦИЯ','АКЦИИ','ВОЗРАЖЕНИЯ',
+    'СЛЕДУЮЩИЙ_ШАГ','ТОН','ЭНЕРГИЧНОСТЬ',
+    'ЦЕННОСТЬ_ПРОДЛЕНИЯ','РЕШЕНИЕ_ВОПРОСА','ИНИЦИАТИВА'
+  ];
+  scoreCols = candidates.filter(c => c in colIdx);
+}
+
+function getCol(row, name) {
+  const i = colIdx[name.toUpperCase().trim()];
+  return i !== undefined ? (row[i] || '').trim() : '';
+}
+
+function getNum(row, name) {
+  const v = parseFloat(getCol(row, name));
+  return isNaN(v) ? null : v;
+}
+
+function getDate(row) {
+  const s = getCol(row, 'ДАТА');
+  if (!s) return null;
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  return new Date(+m[1], +m[2]-1, +m[3]);
+}
+
+// Возвращает yyyy-mm-dd для сортировки
+function getDateKey(row) {
+  const s = getCol(row, 'ДАТА');
+  if (!s) return '';
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : '';
+}
+// Форматирует yyyy-mm-dd → dd.mm для отображения
+function fmtDateKey(key) {
+  if (!key) return '';
+  const [,mm,dd] = key.split('-');
+  return `${dd}.${mm}`;
+}
+
+function avgScore(row) {
+  const vals = scoreCols.map(c => getNum(row, c)).filter(v => v !== null && v > 0 && v <= 10);
+  return vals.length ? vals.reduce((a,b) => a+b, 0) / vals.length : null;
+}
+
+// ====================================================
+// PARSE CSV
+// Поддерживает многострочные поля (транскрипты с переносами строк в кавычках)
+// ====================================================
+function parseCSV(text) {
+  const result = [];
+  let i = 0;
+  const len = text.length;
+
+  while (i < len) {
+    const row = [];
+    // Пропускаем пустые строки между записями
+    while (i < len && (text[i] === '\r' || text[i] === '\n')) i++;
+    if (i >= len) break;
+
+    while (i < len) {
+      let cell = '';
+      if (text[i] === '"') {
+        // Поле в кавычках — может содержать переносы строк и запятые
+        i++; // пропускаем открывающую кавычку
+        while (i < len) {
+          if (text[i] === '"') {
+            if (i + 1 < len && text[i + 1] === '"') {
+              cell += '"'; i += 2; // экранированная кавычка ""
+            } else {
+              i++; break; // закрывающая кавычка
+            }
+          } else {
+            cell += text[i++];
+          }
+        }
+      } else {
+        // Поле без кавычек — до запятой или конца строки
+        while (i < len && text[i] !== ',' && text[i] !== '\r' && text[i] !== '\n') {
+          cell += text[i++];
+        }
+      }
+      row.push(cell.trim());
+
+      if (i < len && text[i] === ',') {
+        i++; // следующее поле
+      } else {
+        // Конец строки
+        if (i < len && text[i] === '\r') i++;
+        if (i < len && text[i] === '\n') i++;
+        break;
+      }
+    }
+
+    if (row.length > 1 || (row.length === 1 && row[0] !== '')) {
+      result.push(row);
+    }
+  }
+
+  const hdr = result[0] || [];
+  const rows = result.slice(1).filter(r => r.some(c => c !== ''));
+  return { hdr, rows };
+}
+
+// ====================================================
+// LOAD DATA
+// ====================================================
+async function loadData() {
+  try {
+    await loadMetaAndAdmin();
+    const r = await fetch(API_URL + '?_=' + Date.now());
+    if (!r.ok) { let msg = `HTTP ${r.status}`; try { const j=await r.json(); msg=j.error||msg; } catch(_){} throw new Error(msg); }
+    const text = await r.text();
+    if (!text.trim()) throw new Error('Пустой ответ');
+    const { hdr, rows } = parseCSV(text);
+    initCols(hdr);
+    allRows = rows.filter(r => getDate(r)); // only rows with valid date
+
+    // Default date range: last 30 days
+    if (!calFrom) {
+      const dates = allRows.map(r => getDate(r)).filter(Boolean);
+      calTo = new Date(Math.max(...dates));
+      calFrom = new Date(calTo.getTime() - 30*86400000);
+      calMonth1 = new Date(calFrom.getFullYear(), calFrom.getMonth(), 1);
+      calMonth2 = new Date(calTo.getFullYear(), calTo.getMonth(), 1);
+      if (calMonth1.getTime() === calMonth2.getTime()) {
+        calMonth1 = new Date(calTo.getFullYear(), calTo.getMonth()-1, 1);
+      }
+      updateDateLabel();
+    }
+
+    managers = [...new Set(allRows.map(r => getCol(r,'МЕНЕДЖЕР')).filter(Boolean))].sort();
+    populateFilters();
+    renderAll();
+    renderPage5();
+    document.getElementById('last-upd').textContent = 'Обновлено ' + new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+    document.getElementById('err-banner').classList.remove('on');
+  } catch(e) {
+    const b = document.getElementById('err-banner');
+    b.textContent = '⚠ ' + e.message;
+    b.classList.add('on');
+  } finally {
+    document.getElementById('loading-overlay').classList.add('hidden');
+  }
+}
+
+function reloadData() { loadData(); }
+
+function populateFilters() {
+  const types = [...new Set(allRows.map(r => getCol(r,'ТИП_ЗВОНКА')).filter(Boolean))].sort();
+  const directions = [...new Set(allRows.map(r => getCol(r,'НАПРАВЛЕНИЕ')).filter(Boolean))].sort();
+  const ft = document.getElementById('f-type');
+  ft.innerHTML = '<option value="">Все типы</option>' + types.map(t=>`<option>${t}</option>`).join('');
+  const fd = document.getElementById('f-direction');
+  if (fd) fd.innerHTML = '<option value="">Все направления</option>' + directions.map(d=>`<option>${d}</option>`).join('');
+  const fm = document.getElementById('f-mgr');
+  fm.innerHTML = '<option value="">Все менеджеры</option>' + managers.map(m=>`<option>${m}</option>`).join('');
+}
+
+// ====================================================
+// FILTERING
+// ====================================================
+function filteredRows(segKey) {
+  const from = calFrom ? calFrom.getTime() : 0;
+  const to = calTo ? calTo.getTime() + 86399999 : Infinity;
+  return allRows.filter(r => {
+    const d = getDate(r); if (!d) return false;
+    const t = d.getTime();
+    if (t < from || t > to) return false;
+    if (segKey && segKey !== 'all') {
+      if (getCol(r,'ТИП_ЗВОНКА') !== segKey) return false;
+    }
+    return true;
+  });
+}
+
+// ====================================================
+// RENDER ALL
+// ====================================================
+function renderAll() {
+  markPagesStale(); // данные обновились — вкладка 4 перерисуется при следующем входе
+  renderPage0();
+  renderPage1();
+  renderPage2();
+  renderCallsTable();
+}
+
+// ====================================================
+// PAGE 0: ОБЩАЯ АНАЛИТИКА
+// ====================================================
+function renderPage0() {
+  const rows = filteredRows(seg[0]);
+  buildKPI0(rows);
+  buildTypeChart(rows);
+  buildTrendChart(rows);
+  buildMgrCallsChart(rows);
+  buildDurationChart(rows);
+  buildObjectionsTop(rows, 'obj-list-0', seg[0]);
+  // Показываем авто-анализ ТОЛЬКО если GigaChat ещё не запрашивали
+  if (!restoreGcResult('main')) buildAIInsights(rows);
+}
+
+function buildKPI0(rows) {
+  const total = rows.length;
+  const scores = rows.map(r => avgScore(r)).filter(v => v !== null);
+  const avgS = scores.length ? scores.reduce((a,b)=>a+b,0)/scores.length : 0;
+  const durations = rows.map(r => getNum(r,'ДЛИТЕЛЬНОСТЬ_МИН')).filter(v => v !== null);
+  const totalDur = durations.length ? durations.reduce((a,b)=>a+b,0) : 0;
+  const notHeld = rows.filter(r => getCol(r,'СТАТУС').toLowerCase() === 'не состоялся').length;
+  const scriptRows = rows.filter(r => {
+    const v = getCol(r,'ИСПОЛЬЗОВАНИЕ_СКРИПТА').toLowerCase();
+    return v === 'да' || v === 'частично';
+  }).length;
+
+  const sc = avgS >= TARGET_SCORE ? 'grn' : avgS >= 5.5 ? 'amb' : 'red';
+  const fmtDur = mins => {
+    const s = Math.round(mins * 60);
+    if (s >= 3600) return `${Math.floor(s/3600)}ч ${Math.floor((s%3600)/60)}м`;
+    return s >= 60 ? Math.floor(s/60)+'м '+(s%60)+'с' : s+'с';
+  };
+  const scriptShare = total ? Math.round(scriptRows / total * 100) : 0;
+  const notHeldShare = total ? Math.round(notHeld / total * 100) : 0;
+
+  document.getElementById('kpi-row0').innerHTML = `
+    <div class="kpi"><div class="lbl">Всего звонков</div><div class="val">${total.toLocaleString('ru')}</div><div class="sub up">▲ за выбранный период</div></div>
+    <div class="kpi"><div class="lbl">Средний балл</div><div class="val ${sc}">${avgS.toFixed(1)}</div><div class="sub ${avgS>=TARGET_SCORE?'up':'dn'}">${avgS>=TARGET_SCORE?'▲':'▼'} цель: ${TARGET_SCORE}</div></div>
+    <div class="kpi"><div class="lbl">Не состоялось</div><div class="val" style="color:#E24B4A">${notHeld}</div><div class="sub">${notHeldShare}% от всех звонков</div></div>
+    <div class="kpi"><div class="lbl">Общая длительность</div><div class="val" style="font-size:20px">${fmtDur(totalDur)}</div><div class="sub">${durations.length} звонков с данными</div></div>
+    <div class="kpi"><div class="lbl">% использования скрипта</div><div class="val" style="color:#534AB7">${scriptShare}%</div><div class="sub">${scriptRows} звонков: да / частично</div></div>
+  `;
+}
+
+function buildTypeChart(rows) {
+  destroyChart('type');
+  const byType = {};
+  rows.forEach(r => { const t=getCol(r,'ТИП_ЗВОНКА')||'другой'; byType[t]=(byType[t]||0)+1; });
+  const labels = Object.keys(byType);
+  const data = labels.map(l=>byType[l]);
+  const TCOLORS = {'новый_клиент':'#534AB7','продление':'#1D9E75','входящий_вопрос':'#888780'};
+  charts['type'] = new Chart(document.getElementById('c_type'), {
+    type: 'doughnut',
+    data: { labels, datasets: [{ data, backgroundColor: labels.map(l=>TCOLORS[l]||'#ccc'), borderWidth: 2, borderColor: '#fff' }] },
+    options: { responsive:true, maintainAspectRatio:false, plugins:{ legend:{ position:'right', labels:{ font:{size:11}, color:'#888', padding:10, boxWidth:12 }}}}
+  });
+}
+
+function buildTrendChart(rows) {
+  destroyChart('trend');
+  const byDate = {};
+  rows.forEach(r => {
+    const dk = getDateKey(r); if (!dk) return;
+    if (!byDate[dk]) byDate[dk] = [];
+    const s = avgScore(r); if (s !== null) byDate[dk].push(s);
+  });
+  const keys = Object.keys(byDate).sort(); // yyyy-mm-dd сортируется правильно
+  const labels = keys.map(fmtDateKey);
+  const avgs = keys.map(d => { const v=byDate[d]; return v.length? +(v.reduce((a,b)=>a+b,0)/v.length).toFixed(2):null; });
+  charts['trend'] = new Chart(document.getElementById('c_trend'), {
+    type: 'line',
+    data: { labels, datasets: [
+      { label:'Средний балл', data:avgs, borderColor:'#1D9E75', backgroundColor:'rgba(29,158,117,0.07)', tension:0.35, fill:true, pointRadius:3, pointBackgroundColor:'#1D9E75', borderWidth:2, spanGaps:true },
+      { label:'Цель', data:Array(keys.length).fill(TARGET_SCORE), borderColor:'#534AB7', borderDash:[5,4], borderWidth:1.5, pointRadius:0, fill:false }
+    ]},
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+      scales:{ y:{min:0,max:10,ticks:{font:{size:11}}}, x:{ticks:{font:{size:10},maxRotation:45,autoSkip:true,maxTicksLimit:12},grid:{color:'rgba(0,0,0,0.03)'}}}}
+  });
+}
+
+function buildMgrCallsChart(rows) {
+  destroyChart('mgrcalls');
+  const byMgr = {};
+  rows.forEach(r => { const m=getCol(r,'МЕНЕДЖЕР')||'—'; byMgr[m]=(byMgr[m]||0)+1; });
+  const entries = Object.entries(byMgr).sort((a,b)=>b[1]-a[1]);
+  charts['mgrcalls'] = new Chart(document.getElementById('c_mgr_calls'), {
+    type: 'bar',
+    data: { labels: entries.map(e=>e[0].split(' ')[1]||e[0]), datasets: [{ data: entries.map(e=>e[1]), backgroundColor: COLORS_MGR.slice(0,entries.length), borderWidth:0, borderRadius:5 }]},
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+      scales:{ x:{ticks:{font:{size:11}},grid:{display:false}}, y:{ticks:{font:{size:11}}}}}
+  });
+}
+
+function buildDurationChart(rows) {
+  destroyChart('dur');
+  // значения в минутах → переводим в секунды для биннинга
+  const durs = rows.map(r=>getNum(r,'ДЛИТЕЛЬНОСТЬ_МИН')).filter(v=>v!==null && v>0 && v<180).map(v=>v*60);
+  const bins = [0,60,120,180,300,600,900,1800,3600];
+  const labels = ['<1м','1-2м','2-3м','3-5м','5-10м','10-15м','15-30м','>30м'];
+  const counts = Array(8).fill(0);
+  durs.forEach(d => {
+    for (let i=0;i<bins.length-1;i++) if (d>=bins[i]&&d<bins[i+1]) { counts[i]++; break; }
+  });
+  charts['dur'] = new Chart(document.getElementById('c_duration'), {
+    type:'bar',
+    data:{ labels, datasets:[{ data:counts, backgroundColor:'rgba(83,74,183,0.65)', borderWidth:0, borderRadius:4 }]},
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+      scales:{ x:{ticks:{font:{size:11}},grid:{display:false}}, y:{ticks:{font:{size:11}}}}}
+  });
+}
+
+// ====================================================
+// ТОП ВОЗРАЖЕНИЙ
+// ====================================================
+
+// Паттерны возражений — универсальные для всех типов звонков
+const OBJ_PATTERNS = [
+  { label: 'Дорого / Нет денег',           re: /дорого|дороговат|нет денег|денег нет|нет средств|не по карману|не могу позволить|цена высок|стоимость высок|дорогой|дорогая/i },
+  { label: 'Подумаю / Не готов решить',    re: /подумаю|подумать|не готов|ещё не решил|не решил|не определился|посмотрю|не уверен|посоображаю/i },
+  { label: 'Не сейчас / Позже',            re: /не сейчас|попозже|позже|потом|как-нибудь|не торопл|время пройд|не срочно|не горит/i },
+  { label: 'Нет времени / Занят',          re: /нет времени|нет возможности|не хватает времени|занят|не успеваю|не могу выбрать время|плотный график/i },
+  { label: 'Посовещаюсь с близкими',       re: /посовещаюсь|посоветуюсь|с мужем|с женой|с семьёй|с семьей|с мамой|с папой|с партнер|с руководством/i },
+  { label: 'Уже занимаюсь / Другой клуб', re: /уже занимаюсь|есть абонемент|уже хожу|другой зал|другой клуб|занимаюсь дома|сам тренирую/i },
+  { label: 'Не интересно / Не нужно',      re: /не интересно|не интересует|не нужно|не актуально|без надобности|не планирую|не собираюсь/i },
+  { label: 'Далеко / Неудобно добираться', re: /далеко|неудобно добираться|далековато|неудобное расположен|неудобный адрес|неблизко/i },
+  { label: 'Перезвоните / Не вовремя',     re: /перезвоните|позвоните позже|неудобно говорить|сейчас не могу|позвоните в другое|перезвоню/i },
+  { label: 'Сомневаюсь в результате',      re: /не уверен в результате|сомневаюсь|не знаю поможет|результата не вижу|не видно результат|не помогает|нет эффекта/i },
+  { label: 'Уже заканчивал / Бросал',      re: /уже пробовал|бросил|заканчивал|не удержался|не хватало мотивации|срывался/i },
+  { label: 'Здоровье / Противопоказания',  re: /здоровье|противопоказани|врач запретил|болею|травма|не могу по здоровью|по состоянию здоровья/i },
+];
+
+// Паттерны возражений специально для продлений
+const OBJ_PATTERNS_RENEWAL = [
+  { label: 'Нет денег / Финансовые трудности', re: /нет денег|денег нет|нет средств|финансовые трудности|сейчас тяжело|затраты|дорого/i },
+  { label: 'Не хожу / Перестал заниматься',    re: /не хожу|перестал ходить|не занимаюсь|забросил|не посещаю|редко хожу/i },
+  { label: 'Сделаю позже / Не срочно',         re: /позже|потом|не срочно|позвоните через|подожду|не сейчас|продлю потом/i },
+  { label: 'Подумаю / Посовещаюсь',            re: /подумаю|посовещаюсь|посоветуюсь|не решил|подумать|с мужем|с женой/i },
+  { label: 'Не устраивает клуб / Услуги',      re: /не устраивает|не нравится|плохой сервис|неудобно|грязно|тренер плохой|условия не те/i },
+  { label: 'Ухожу в другой клуб',              re: /ухожу|перехожу|другой клуб|другой зал|нашел дешевле|нашёл лучше/i },
+  { label: 'Переехал / Далеко стало',          re: /переехал|переехала|далеко стало|поменял адрес|теперь далеко|далековато/i },
+  { label: 'Нет времени / Занят',              re: /нет времени|занят|плотный график|работа|не успеваю|не хватает времени/i },
+];
+
+// Паттерны для входящих вопросов (не возражения, а темы)
+const OBJ_PATTERNS_SVC = [
+  { label: 'Расписание / Занятия',        re: /расписание|расписани|занятие|тренировка|когда|во сколько|группа|групп/i },
+  { label: 'Цены / Стоимость',            re: /цена|стоимость|сколько стоит|прайс|тариф|сколько стоит|абонемент/i },
+  { label: 'Карта / Абонемент',           re: /карта|абонемент|потерял|потеряла|заморозк|пропуск|восстановить/i },
+  { label: 'Тренер',                      re: /тренер|персональн|инструктор|с тренером/i },
+  { label: 'Запись / Бронирование',       re: /записат|запись|забронировать|зарегистрировать|запишите|запишусь/i },
+  { label: 'Жалоба / Проблема',           re: /жалоба|жалуюсь|недовол|проблема|не работает|сломан|сломалось|плохой|претензия/i },
+  { label: 'Акции / Скидки',              re: /акция|скидка|специальное предложение|спецпредложение|промокод|льгота/i },
+  { label: 'Режим работы / Часы',         re: /режим работы|часы работы|когда работает|открыт|закрыт|до скольки|выходной/i },
+  { label: 'Парковка / Как доехать',      re: /парковка|как доехать|как добраться|адрес|проезд|метро/i },
+  { label: 'Бассейн / Зал / Инфраструктура', re: /бассейн|бассейне|сауна|душ|раздевалк|тренажёр|тренажер|зал|спортзал/i },
+];
+
+function buildObjectionsTop(rows, containerId, callType) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+
+  // Выбираем паттерны по типу сегмента
+  let patterns = OBJ_PATTERNS;
+  let cardTitle = '🚧 Топ возражений';
+  if (callType === 'продление') { patterns = OBJ_PATTERNS_RENEWAL; cardTitle = '🚧 Топ возражений — Продления'; }
+  else if (callType === 'входящий_вопрос') { patterns = OBJ_PATTERNS_SVC; cardTitle = '📋 Топ тем обращений — Входящие вопросы'; }
+  else if (callType === 'новый_клиент') { cardTitle = '🚧 Топ возражений — Новые клиенты'; }
+
+  // Обновляем заголовок карточки
+  const titleEl = document.getElementById('obj-card-title');
+  if (titleEl) titleEl.textContent = cardTitle;
+
+  // Ищем текстовые колонки для анализа
+  const textCols = [];
+  Object.keys(colIdx).forEach(h => {
+    const u = h.trim().toUpperCase();
+    if (u.includes('ТРАНСКРИПТ') || u.includes('ТЕКСТ') || u.includes('ДИАЛОГ') ||
+        u.includes('ИТОГ') || u.includes('САММАРИ') || u.includes('ПЛОХО') ||
+        u.includes('ВОЗРАЖ') || u.includes('ОШИБК') || u.includes('РЕКОМЕНД') ||
+        u.includes('РЕЗЮМ') || u.includes('СОДЕРЖАНИ')) {
+      textCols.push(h);
+    }
+  });
+
+  if (!textCols.length) {
+    el.innerHTML = '<div style="color:#aaa;font-size:12px;padding:8px 0">Нет текстовых колонок для анализа. Нужна колонка с транскриптом или саммари.</div>';
+    return;
+  }
+
+  // Считаем сколько звонков содержат каждое возражение
+  const counts = patterns.map(p => ({ label: p.label, count: 0, calls: [] }));
+
+  rows.forEach((r, ri) => {
+    const text = textCols.map(c => getCol(r, c)).filter(Boolean).join(' ');
+    if (!text || text.length < 10) return;
+    counts.forEach((c, i) => {
+      if (patterns[i].re.test(text)) {
+        c.count++;
+      }
+    });
+  });
+
+  const sorted = counts.filter(c => c.count > 0).sort((a,b) => b.count - a.count).slice(0, 10);
+
+  if (!sorted.length) {
+    el.innerHTML = '<div style="color:#aaa;font-size:12px;padding:8px 0">Возражений не найдено в данных за период</div>';
+    return;
+  }
+
+  const max = sorted[0].count;
+  const total = rows.length;
+  const barColor = (callType === 'входящий_вопрос') ? '#534AB7' : '#E24B4A';
+  const cntColor = (callType === 'входящий_вопрос') ? '#534AB7' : '#A32D2D';
+
+  el.innerHTML = sorted.map((item, i) => `
+    <div class="topic-item">
+      <div class="topic-rank">${i+1}</div>
+      <div class="topic-label">${item.label}</div>
+      <div style="font-size:10px;color:#aaa;margin-left:4px;flex-shrink:0">${total>0?Math.round(item.count/total*100):'?'}%</div>
+      <div class="topic-bar-wrap" style="margin-left:8px"><div class="topic-bar-fill" style="width:${Math.round(item.count/max*100)}%;background:${barColor}"></div></div>
+      <div class="topic-count" style="color:${cntColor}">${item.count}</div>
+    </div>`).join('');
+}
+
+function buildAIInsights(rows) {
+  if (!scoreCols.length || rows.length === 0) { document.getElementById('ai-block').style.display='none'; return; }
+  document.getElementById('ai-block').style.display='';
+
+  // Calculate averages per criteria
+  const critAvg = {};
+  scoreCols.forEach(c => {
+    const vals = rows.map(r=>getNum(r,c)).filter(v=>v!==null&&v>0&&v<=10);
+    if (vals.length) critAvg[c] = vals.reduce((a,b)=>a+b,0)/vals.length;
+  });
+
+  // Find weakest and strongest
+  const sorted = Object.entries(critAvg).sort((a,b)=>a[1]-b[1]);
+  const weakest = sorted.slice(0,3);
+  const strongest = sorted.slice(-1);
+  const totalScores = rows.map(r=>avgScore(r)).filter(v=>v!==null);
+  const globalAvg = totalScores.length ? totalScores.reduce((a,b)=>a+b,0)/totalScores.length : 0;
+  const formatCrit = s => s.toLowerCase().replace(/_/g,' ');
+
+  let insightsHTML = '';
+  if (weakest[0]) {
+    const [c,v] = weakest[0];
+    insightsHTML += `<div class="ai-insight danger"><div class="ai-i-title">⚠ Критично</div><p>Самый слабый критерий — <strong>${formatCrit(c)}</strong>: средний балл ${v.toFixed(1)}/10. Требует немедленной работы с менеджерами.</p></div>`;
+  }
+  if (weakest[1]) {
+    const [c,v] = weakest[1];
+    insightsHTML += `<div class="ai-insight warn"><div class="ai-i-title">⚡ Внимание</div><p>Критерий <strong>${formatCrit(c)}</strong> на уровне ${v.toFixed(1)}/10. Рекомендуется провести разбор звонков по этому блоку.</p></div>`;
+  }
+  if (strongest[0]) {
+    const [c,v] = strongest[0];
+    insightsHTML += `<div class="ai-insight ok"><div class="ai-i-title">✅ Сильная сторона</div><p>Лучший критерий — <strong>${formatCrit(c)}</strong>: ${v.toFixed(1)}/10. Используйте лучшие звонки как эталон для обучения.</p></div>`;
+  }
+  document.getElementById('ai-insights').innerHTML = insightsHTML;
+
+  const newRows = rows.filter(r=>getCol(r,'ТИП_ЗВОНКА')==='новый_клиент');
+  const renRows = rows.filter(r=>getCol(r,'ТИП_ЗВОНКА')==='продление');
+  const newAvg = newRows.length ? (newRows.map(r=>avgScore(r)).filter(v=>v!==null).reduce((a,b,_,arr)=>a+b/arr.length,0)) : null;
+  const renAvg = renRows.length ? (renRows.map(r=>avgScore(r)).filter(v=>v!==null).reduce((a,b,_,arr)=>a+b/arr.length,0)) : null;
+
+  document.getElementById('ai-summary').innerHTML = `<strong>Итог за период:</strong> Средний балл отдела — ${globalAvg.toFixed(1)} при целевом ${TARGET_SCORE}. Всего ${rows.length} звонков: новых клиентов — ${newRows.length}${newAvg?` (avg ${newAvg.toFixed(1)})`:''}, продлений — ${renRows.length}${renAvg?` (avg ${renAvg.toFixed(1)})`:''}.${globalAvg < TARGET_SCORE ? ` Основные зоны роста: ${weakest.map(([c,v])=>formatCrit(c)+' ('+v.toFixed(1)+')').join(', ')}.` : ' Показатели соответствуют целевому уровню.'}`;
+}
+
+// ====================================================
+// PAGE 1: РЕЙТИНГ МЕНЕДЖЕРОВ
+// ====================================================
+function renderPage1() {
+  const rows = filteredRows(seg[1]);
+  buildMgrTable(rows);
+  buildMgrCompChart(rows);
+  if (!restoreGcResult('mgr')) buildAIMgrInsights(rows);
+}
+
+function getMgrStats(rows) {
+  const stats = {};
+  rows.forEach(r => {
+    const m = getCol(r,'МЕНЕДЖЕР'); if (!m) return;
+    if (!stats[m]) stats[m] = {name:m, calls:0, scores:[], durTotal:0, durCount:0, critSums:{}, critCounts:{}};
+    stats[m].calls++;
+    const s = avgScore(r); if (s!==null) stats[m].scores.push(s);
+    const d = getNum(r,'ДЛИТЕЛЬНОСТЬ_МИН'); if (d!==null&&d>0) { stats[m].durTotal+=d; stats[m].durCount++; }
+    scoreCols.forEach(c => {
+      const v=getNum(r,c); if (v!==null&&v>0&&v<=10) {
+        stats[m].critSums[c]=(stats[m].critSums[c]||0)+v;
+        stats[m].critCounts[c]=(stats[m].critCounts[c]||0)+1;
+      }
+    });
+  });
+  return Object.values(stats).map(s => ({
+    ...s,
+    avgScore: s.scores.length ? s.scores.reduce((a,b)=>a+b,0)/s.scores.length : 0,
+    avgDur: s.durCount ? s.durTotal/s.durCount : 0,
+    critAvg: scoreCols.reduce((obj,c) => { obj[c]=s.critCounts[c]?s.critSums[c]/s.critCounts[c]:0; return obj; },{})
+  })).sort((a,b)=>b.avgScore-a.avgScore);
+}
+
+function buildMgrTable(rows) {
+  const stats = getMgrStats(rows);
+  mgrStatsCache = stats; // сохраняем глобально
+  const tbody = document.getElementById('mgr-tbody');
+  tbody.innerHTML = stats.map((m,i)=>{
+    const s=m.avgScore; const sc=s>=TARGET_SCORE?'#1D9E75':s>=5.5?'#BA7517':'#A32D2D';
+    const fmtDur = mins => { const s = Math.round(mins * 60); return s >= 60 ? Math.floor(s/60)+'м '+(s%60)+'с' : s+'с'; };
+    return `<tr class="mgr-row${i===0?' sel':''}" onclick="updateRadar(${i}, this)">
+      <td style="color:#aaa;font-size:12px">${i+1}</td>
+      <td style="font-weight:500">${m.name}</td>
+      <td style="color:#888">${m.calls}</td>
+      <td>
+        <span class="sbar"><span class="sfill" style="width:${s*10}%;background:${sc}"></span></span>
+        <strong style="color:${sc}">${s.toFixed(1)}</strong>
+      </td>
+      <td style="color:#888">${fmtDur(m.avgDur)}</td>
+    </tr>`;
+  }).join('');
+
+  // Инициализируем радар первым менеджером
+  if (stats.length) {
+    initRadar(stats[0].name, stats[0].critAvg, 0);
+  }
+}
+
+function initRadar(name, critAvg, colorIdx) {
+  if (radarChart) { radarChart.destroy(); radarChart = null; }
+  const labels = scoreCols.map(c => c.toLowerCase().replace(/_/g, ' '));
+  const data   = scoreCols.map(c => +((critAvg[c] || 0).toFixed(1)));
+  document.getElementById('radar-title').textContent = 'Профиль: ' + name;
+  radarChart = new Chart(document.getElementById('c_radar'), {
+    type: 'radar',
+    data: { labels, datasets: [{
+      label: name, data,
+      borderColor: COLORS_MGR[colorIdx % COLORS_MGR.length],
+      backgroundColor: COLORS_MGR[colorIdx % COLORS_MGR.length] + '22',
+      pointBackgroundColor: COLORS_MGR[colorIdx % COLORS_MGR.length],
+      pointRadius: 4, borderWidth: 2
+    }]},
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }},
+      scales: { r: {
+        min: 0, max: 10,
+        ticks: { stepSize: 2, font: { size: 10 }, backdropColor: 'transparent', color: '#aaa' },
+        pointLabels: { font: { size: 10 }, color: '#555' },
+        grid: { color: 'rgba(0,0,0,0.07)' }
+      }}
+    }
+  });
+}
+
+function updateRadar(idx, rowEl) {
+  // Берём данные из глобального кэша по индексу — надёжно, без JSON в атрибутах
+  const m = mgrStatsCache[idx];
+  if (!m) return;
+  document.querySelectorAll('.mgr-row').forEach(r => r.classList.remove('sel'));
+  rowEl.classList.add('sel');
+  initRadar(m.name, m.critAvg, idx);
+}
+
+function buildMgrCompChart(rows) {
+  destroyChart('mgrcomp');
+  const stats = getMgrStats(rows);
+  const labels = stats.map(m=>m.name.split(' ')[1]||m.name);
+  charts['mgrcomp'] = new Chart(document.getElementById('c_mgr_comp'), {
+    type:'bar',
+    data:{ labels, datasets:[{ label:'Средний балл', data:stats.map(m=>+m.avgScore.toFixed(2)), backgroundColor:COLORS_MGR.slice(0,stats.length), borderWidth:0, borderRadius:5 }]},
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+      scales:{ x:{ticks:{font:{size:12}},grid:{display:false}}, y:{min:0,max:10,ticks:{font:{size:11}}}},
+      plugins:{ annotation:{annotations:{goal:{type:'line',yMin:TARGET_SCORE,yMax:TARGET_SCORE,borderColor:'#534AB7',borderDash:[4,3],borderWidth:1.5}}}}}
+  });
+}
+
+function buildAIMgrInsights(rows) {
+  const stats = getMgrStats(rows);
+  const el = document.getElementById('ai-mgr-insights');
+  if (!stats.length) { el.innerHTML=''; return; }
+  const best=stats[0], worst=stats[stats.length-1];
+  const bestCrit = scoreCols.map(c=>({c,v:best.critAvg[c]})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
+  const worstCrit = scoreCols.map(c=>({c,v:worst.critAvg[c]})).filter(x=>x.v>0).sort((a,b)=>a.v-b.v);
+  const fmt = s=>s.toLowerCase().replace(/_/g,' ');
+  el.innerHTML = `
+    <div class="ai-insight ok"><div class="ai-i-title">🏆 Лидер — ${best.name}</div><p>Средний балл ${best.avgScore.toFixed(1)}/10 · ${best.calls} звонков. Сильная сторона: ${bestCrit[0]?fmt(bestCrit[0].c)+' ('+bestCrit[0].v.toFixed(1)+')':'—'}. Рекомендуется использовать как эталон для обучения команды.</p></div>
+    ${worst.name!==best.name?`<div class="ai-insight ${worst.avgScore<5?'danger':'warn'}"><div class="ai-i-title">${worst.avgScore<5?'🚨 Срочно':'⚡ Внимание'} — ${worst.name}</div><p>Средний балл ${worst.avgScore.toFixed(1)}/10 · ${worst.calls} звонков. Слабые места: ${worstCrit.slice(0,2).map(x=>fmt(x.c)+' ('+x.v.toFixed(1)+')').join(', ')}. Рекомендуется дополнительный коучинг.</p></div>`:''}
+  `;
+}
+
+// ====================================================
+// PAGE 2: КРИТЕРИИ ОЦЕНКИ
+// ====================================================
+function renderPage2() {
+  const rows = filteredRows(seg[2]);
+  buildCriteriaBars(rows);
+  buildCritCompChart(rows);
+  buildCritTrendChart(rows);
+}
+
+function buildCriteriaBars(rows) {
+  const el=document.getElementById('criteria-bars'); el.innerHTML='';
+  if (!scoreCols.length) { el.innerHTML='<div style="color:#aaa;font-size:13px;padding:8px">Нет данных по критериям</div>'; return; }
+  const avgs = scoreCols.map(c => {
+    const vals = rows.map(r=>getNum(r,c)).filter(v=>v!==null&&v>0&&v<=10);
+    return { c, avg: vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:0 };
+  }).sort((a,b)=>a.avg-b.avg);
+  avgs.forEach(({c,avg})=>{
+    const col = avg>=7?'#1D9E75':avg>=5?'#EF9F27':'#E24B4A';
+    el.innerHTML+=`<div class="hbar-row">
+      <div class="hbar-lbl">${c.toLowerCase().replace(/_/g,' ')}</div>
+      <div class="hbar-wrap"><div class="hbar-fill" style="width:${avg*10}%;background:${col}"></div></div>
+      <div class="hbar-val">${avg.toFixed(1)}</div>
+    </div>`;
+  });
+}
+
+function buildCritCompChart(rows) {
+  destroyChart('critcomp');
+  if (!scoreCols.length) return;
+  const stats = getMgrStats(rows).slice(0,5);
+  const labels = scoreCols.map(c=>c.slice(0,6).toLowerCase());
+  charts['critcomp'] = new Chart(document.getElementById('c_crit_comp'), {
+    type:'bar',
+    data:{ labels, datasets: stats.map((m,i)=>({ label:m.name.split(' ')[1]||m.name, data:scoreCols.map(c=>+(m.critAvg[c]||0).toFixed(1)), backgroundColor:COLORS_MGR[i]+'CC', borderWidth:0, borderRadius:3 }))},
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ position:'top', labels:{ font:{size:11}, boxWidth:12 }}},
+      scales:{ x:{ticks:{font:{size:10}},grid:{display:false}}, y:{min:0,max:10,ticks:{font:{size:11}}}}}
+  });
+}
+
+function buildCritTrendChart(rows) {
+  destroyChart('crittrend');
+  if (!scoreCols.length || rows.length===0) return;
+  // Show top 3 criteria (most data)
+  const topCrits = scoreCols.slice(0,3);
+  const leg=document.getElementById('crit-trend-leg');
+  leg.innerHTML=topCrits.map((c,i)=>`<span><span class="ld" style="background:${COLORS_MGR[i]}"></span>${c.toLowerCase().replace(/_/g,' ')}</span>`).join('');
+
+  const byDate={};
+  rows.forEach(r=>{
+    const dk=getDateKey(r); if(!dk) return;
+    if(!byDate[dk]) byDate[dk]={};
+    topCrits.forEach(c=>{
+      const v=getNum(r,c); if(v!==null&&v>0&&v<=10){
+        if(!byDate[dk][c]) byDate[dk][c]=[];
+        byDate[dk][c].push(v);
+      }
+    });
+  });
+  const keys=Object.keys(byDate).sort(); // правильная хронологическая сортировка
+  const labels=keys.map(fmtDateKey);
+  charts['crittrend']=new Chart(document.getElementById('c_crit_trend'),{
+    type:'line',
+    data:{labels,datasets:topCrits.map((c,i)=>({
+      label:c, data:keys.map(d=>byDate[d][c]?+(byDate[d][c].reduce((a,b)=>a+b,0)/byDate[d][c].length).toFixed(2):null),
+      borderColor:COLORS_MGR[i], tension:0.35, pointRadius:2, fill:false, borderWidth:2, spanGaps:true
+    }))},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+      scales:{y:{min:0,max:10,ticks:{font:{size:11}}},x:{ticks:{font:{size:10},maxRotation:45,autoSkip:true,maxTicksLimit:12},grid:{color:'rgba(0,0,0,0.03)'}}}}
+  });
+}
+
+// ====================================================
+// PAGE 3: ЗВОНКИ (TABLE)
+// ====================================================
+function renderCallsTable() {
+  const type = document.getElementById('f-type').value;
+  const direction = document.getElementById('f-direction').value;
+  const mgr = document.getElementById('f-mgr').value;
+  const scoreFilter = document.getElementById('f-score').value;
+  const q = (document.getElementById('f-search').value||'').toLowerCase();
+  const rows = filteredRows('all');
+  callsFiltered = rows.filter(r => {
+    if (type && getCol(r,'ТИП_ЗВОНКА')!==type) return false;
+    if (direction && getCol(r,'НАПРАВЛЕНИЕ')!==direction) return false;
+    if (mgr && getCol(r,'МЕНЕДЖЕР')!==mgr) return false;
+    const s=avgScore(r);
+    if (scoreFilter==='high' && (s===null||s<7)) return false;
+    if (scoreFilter==='mid' && (s===null||s<5||s>=7)) return false;
+    if (scoreFilter==='low' && (s===null||s>=5)) return false;
+    if (q) {
+      const line=r.join(' ').toLowerCase();
+      if (!line.includes(q)) return false;
+    }
+    return true;
+  });
+  document.getElementById('calls-count').textContent = callsFiltered.length+' звонков';
+  callsPage=0;
+  buildCallsTablePage();
+}
+
+// Колонки которые уже показаны в основной строке — не дублируем в раскрытии
+const BASE_COLS = new Set(['ДАТА','МЕНЕДЖЕР','ТИП_ЗВОНКА','НАПРАВЛЕНИЕ','ДЛИТЕЛЬНОСТЬ_МИН','ИТОГ','ТОНАЛЬНОСТЬ_КЛИЕНТА','РЕЗЮМЕ']);
+
+// Ключевые слова для автоматической классификации колонок
+const COL_CLASSIFY = {
+  transcript: ['ТРАНСКРИПТ','TRANSCRIPT','ТЕКСТ_РАЗГОВОРА','ТЕКСТ','DIALOG','ДИАЛОГ'],
+  summary:    ['САММАРИ','SUMMARY','КРАТКОЕ_СОДЕРЖАНИЕ','РЕЗЮМЕ','ИТОГ_АНАЛИЗА','КРАТКИЙ_ИТОГ'],
+  improve:    ['УЛУЧШ','РЕКОМЕНД','ЧТО_УЛУЧШ','IMPROVE','РОСТ','РАЗВИТ'],
+  bad:        ['ПЛОХО','СЛАБО','ОШИБК','ПРОБЛЕМ','BAD','НЕГАТИВ','МИНУС'],
+  good:       ['ХОРОШО','СИЛЬН','МОЛОДЕЦ','GOOD','ПОЗИТИВ','ПЛЮС','ПОХВАЛ'],
+  result:     ['ИТОГ','РЕЗУЛЬТАТ','ВЫВОД','OUTCOME','РЕШЕНИЕ'],
+};
+
+function classifyCol(colName) {
+  const u = colName.toUpperCase();
+  for (const [type, keywords] of Object.entries(COL_CLASSIFY)) {
+    if (keywords.some(k => u.includes(k))) return type;
+  }
+  // Колонка V (индекс 21) — всегда транскрипт, даже если название нестандартное
+  const idx = colIdx[colName.toUpperCase().trim()];
+  if (idx === 21) return 'transcript';
+  return 'other';
+}
+
+// Строим список "детальных" колонок динамически из реального набора заголовков
+function getDetailCols() {
+  // Все колонки из таблицы кроме базовых и скоровых
+  return headers.filter(h => {
+    const u = h.trim().toUpperCase();
+    return !BASE_COLS.has(u) && !scoreCols.includes(u);
+  });
+}
+
+function buildCallDetailHTML(r, visCols) {
+  const detailCols = getDetailCols();
+
+  // Ищем транскрипт по имени колонки (ТРАНСКРИПТ / TRANSCRIPT и т.д.)
+  let transcriptForAI = '';
+  detailCols.forEach(col => {
+    if (classifyCol(col) === 'transcript' && !transcriptForAI) {
+      const v = getCol(r, col);
+      if (v && v.trim().length > 10) transcriptForAI = v.trim();
+    }
+  });
+  // Уникальный ID для блока AI-результата
+  const aiResultId = 'ai_' + Math.random().toString(36).slice(2,9);
+
+  // Кнопка AI анализа (только если есть транскрипт)
+  let aiButtonHTML = '';
+  if (transcriptForAI) {
+    // Сохраняем транскрипт в хранилище — НЕ передаём текст через onclick-атрибут
+    _transcriptStore[aiResultId] = transcriptForAI;
+    aiButtonHTML = `
+      <div style="margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <button class="ai-call-btn" id="btn_${aiResultId}" onclick="analyzeCallWithAI('${aiResultId}', this)">
+          🤖 AI анализ звонка
+        </button>
+        <span style="font-size:11px;color:#aaa">— GigaChat оценит качество разговора</span>
+      </div>
+      <div id="${aiResultId}"></div>`;
+  }
+
+  // Собираем все заполненные значения с классификацией по имени колонки
+  const sections = { transcript:[], summary:[], improve:[], bad:[], good:[], result:[], other:[] };
+
+  detailCols.forEach(col => {
+    const v = getCol(r, col); if (!v || v.trim().length < 2) return;
+    const cls = classifyCol(col);
+    sections[cls].push({ col, v });
+  });
+
+  // Все оценки по критериям
+  const allScoresHTML = scoreCols.length
+    ? '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px">' +
+      scoreCols.map(c => {
+        const v = getNum(r,c); if (!v || v <= 0) return '';
+        const col = v>=7?'#0F6E56':v>=5?'#BA7517':'#A32D2D';
+        const bg  = v>=7?'#EAF3DE':v>=5?'#FAEEDA':'#FCEBEB';
+        return `<span style="font-size:11px;padding:3px 10px;border-radius:12px;background:${bg};color:${col};font-weight:600">${c.toLowerCase().replace(/_/g,' ')}: ${v.toFixed(0)}</span>`;
+      }).filter(Boolean).join('') + '</div>'
+    : '';
+
+  // Рендерим секции в удобном порядке
+  const ORDER = ['result','good','bad','improve','summary','transcript','other'];
+  const TITLES = {
+    result:     {icon:'📋', label:'Итог / Результат звонка', bg:'#f9f9f6', border:'#d0d0c8'},
+    good:       {icon:'✅', label:'Что хорошо получилось',   bg:'#EAF3DE', border:'#639922'},
+    bad:        {icon:'⚠️',  label:'Что плохо / Ошибки',      bg:'#FCEBEB', border:'#E24B4A'},
+    improve:    {icon:'📈', label:'Что улучшить',             bg:'#FAEEDA', border:'#EF9F27'},
+    summary:    {icon:'💬', label:'Саммари / Краткое содержание', bg:'#EEEDFE', border:'#534AB7'},
+    transcript: {icon:'📝', label:'Транскрипт разговора',    bg:'#f5f5f2', border:'#bbb'},
+    other:      {icon:'ℹ️',  label:'Дополнительно',           bg:'#f9f9f6', border:'#d0d0c8'},
+  };
+
+  let html = aiButtonHTML + allScoresHTML;
+  let hasAny = false;
+
+  ORDER.forEach(type => {
+    const items = sections[type]; if (!items.length) return;
+    hasAny = true;
+    const {icon, label, bg, border} = TITLES[type];
+    items.forEach(({col, v}) => {
+      const isLong = v.length > 200;
+      const colLabel = col.toLowerCase().replace(/_/g,' ');
+      const displayLabel = items.length > 1 ? `${icon} ${colLabel}` : `${icon} ${label}`;
+      html += `
+        <div style="margin-bottom:12px;border-radius:8px;border-left:3px solid ${border};background:${bg};padding:10px 12px">
+          <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#888;margin-bottom:6px">${displayLabel}</div>
+          <div style="font-size:12px;line-height:1.8;color:#333;${isLong?'max-height:280px;overflow-y:auto;':''}white-space:pre-wrap">${v}</div>
+        </div>`;
+    });
+  });
+
+  if (!hasAny && !scoreCols.length) {
+    html += '<div style="color:#aaa;font-size:12px;padding:4px">Нет дополнительных данных по этому звонку</div>';
+  }
+  return html;
+}
+
+function buildCallsTablePage() {
+  const start=callsPage*CALLS_PAGE_SIZE, end=Math.min(start+CALLS_PAGE_SIZE,callsFiltered.length);
+  const page=callsFiltered.slice(start,end);
+  const visibleCols=['ДАТА','МЕНЕДЖЕР','ДЛИТЕЛЬНОСТЬ_МИН','ТИП_ЗВОНКА','НАПРАВЛЕНИЕ','ИТОГ','ТОНАЛЬНОСТЬ_КЛИЕНТА','РЕЗЮМЕ'];
+  const visCols=visibleCols.filter(c=>c in colIdx);
+
+  document.getElementById('calls-thead').innerHTML='<tr>'+visCols.map(c=>`<th>${c.toLowerCase().replace(/_/g,'<br>')}</th>`).join('')+'<th style="width:24px"></th></tr>';
+  document.getElementById('calls-tbody').innerHTML=page.map((r,ri)=>{
+    const rowId='cr_'+(start+ri);
+    const main='<tr class="calls-table expandable-row" onclick="toggleCallDetail(\''+rowId+'\')">'+visCols.map(c=>{
+      let v=getCol(r,c)||'—';
+      if (scoreCols.includes(c)) {
+        const n=parseFloat(v);
+        if (!isNaN(n)&&n>0) {
+          const col=n>=7?'#0F6E56':n>=5?'#BA7517':'#A32D2D';
+          v=`<span style="color:${col};font-weight:600">${v}</span>`;
+        }
+      }
+      if (c==='ИТОГ') {
+        const n=parseFloat(v);
+        if (!isNaN(n) && n > 0) {
+          const col=n>=7?'#0F6E56':n>=5?'#BA7517':'#A32D2D';
+          v=`<span style="color:${col};font-weight:700">${n.toFixed(1)}</span>`;
+        }
+      }
+      if (c==='ТИП_ЗВОНКА') {
+        const cls={'новый_клиент':'b-new','продление':'b-ren','входящий_вопрос':'b-svc'};
+        v=`<span class="badge ${cls[v]||'b-in'}">${v}</span>`;
+      }
+      if (c==='ТОНАЛЬНОСТЬ_КЛИЕНТА' && v !== '—') {
+        const toneMap = {
+          'позитивная': ['#EAF3DE','#0F6E56'],
+          'нейтральная': ['#FAEEDA','#BA7517'],
+          'негативная': ['#FCEBEB','#A32D2D'],
+        };
+        const tone = toneMap[v.toLowerCase()];
+        if (tone) v = `<span class="badge" style="background:${tone[0]};color:${tone[1]}">${v}</span>`;
+      }
+      if (c==='РЕЗЮМЕ' && v.length > 100) {
+        v = escapeHtml(v.slice(0, 100)) + '…';
+      }
+      return `<td>${v}</td>`;
+    }).join('')+'<td style="color:#ccc;font-size:11px;text-align:center;user-select:none">▾</td></tr>';
+
+    const detailHTML = buildCallDetailHTML(r, visCols);
+    const detail='<tr class="expand-row-detail" id="'+rowId+'"><td colspan="'+(visCols.length+1)+'" style="padding:0;border-bottom:2px solid #e5e5e0"><div class="expand-inner" style="padding:14px 18px">'+detailHTML+'</div></td></tr>';
+    return main+detail;
+  }).join('');
+
+  // Pagination
+  const total=Math.ceil(callsFiltered.length/CALLS_PAGE_SIZE);
+  document.getElementById('pager-info').textContent=`${start+1}–${end} из ${callsFiltered.length}`;
+  const pb=document.getElementById('pager-btns');
+  pb.innerHTML='';
+  if (callsPage>0) { const b=document.createElement('button'); b.className='pager-btn'; b.textContent='←'; b.onclick=()=>{callsPage--;buildCallsTablePage();}; pb.appendChild(b); }
+  for (let i=Math.max(0,callsPage-2);i<Math.min(total,callsPage+3);i++) {
+    const b=document.createElement('button'); b.className='pager-btn'+(i===callsPage?' act':''); b.textContent=i+1; const pi=i; b.onclick=()=>{callsPage=pi;buildCallsTablePage();}; pb.appendChild(b);
+  }
+  if (callsPage<total-1) { const b=document.createElement('button'); b.className='pager-btn'; b.textContent='→'; b.onclick=()=>{callsPage++;buildCallsTablePage();}; pb.appendChild(b); }
+}
+
+function resetFilters() {
+  ['f-type','f-direction','f-mgr','f-score'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('f-search').value='';
+  renderCallsTable();
+}
+
+// ====================================================
+// CALL DETAIL EXPAND
+// ====================================================
+function toggleCallDetail(rowId) {
+  const detail = document.getElementById(rowId);
+  if (!detail) return;
+  const inner = detail.querySelector('.expand-inner');
+  const isOpen = inner.classList.contains('open');
+  document.querySelectorAll('.expand-inner.open').forEach(el => el.classList.remove('open'));
+  if (!isOpen) inner.classList.add('open');
+}
+
+// ====================================================
+// AI АНАЛИЗ ОТДЕЛЬНОГО ЗВОНКА
+// ====================================================
+// Хранилище транскриптов — избегаем передачи текста через onclick-атрибут
+const _transcriptStore = {};
+
+async function analyzeCallWithAI(resultId, btn) {
+  const transcript = _transcriptStore[resultId] || '';
+  if (!transcript) { btn.textContent = '❌ Нет транскрипта'; return; }
+  const container = document.getElementById(resultId);
+  if (!container) return;
+
+  btn.disabled = true;
+  btn.textContent = '⏳ Анализирую…';
+
+  container.innerHTML = '<div class="ai-call-loading"><div class="ai-spinner"></div> GigaChat анализирует транскрипт…</div>';
+
+  try {
+    const resp = await fetch('/api/analyze-call', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transcript })
+    });
+    const data = await resp.json();
+    if (data.error) throw new Error(data.error);
+    container.innerHTML = renderCallAnalysisResult(data);
+    btn.textContent = '✅ Анализ готов';
+    btn.style.background = 'linear-gradient(135deg,#2d8653,#3aad6e)';
+  } catch(e) {
+    container.innerHTML = `<div class="ai-call-err">❌ Ошибка анализа: ${e.message}</div>`;
+    btn.disabled = false;
+    btn.textContent = '🔄 Повторить';
+  }
+}
+
+function renderCallAnalysisResult(d) {
+  const SCORE_KEYS = ['приветствие','потребность','презентация','акции','возражения','ценность_продления','следующий_шаг','тон','энергичность','решение_вопроса','инициатива'];
+  const SCORE_LABELS = {
+    'приветствие':'Приветствие','потребность':'Потребность','презентация':'Презентация',
+    'акции':'Акции','возражения':'Возражения','ценность_продления':'Ценность продления',
+    'следующий_шаг':'Следующий шаг','тон':'Тон','энергичность':'Энергичность',
+    'решение_вопроса':'Решение вопроса','инициатива':'Инициатива'
+  };
+  const TYPE_RU = {'новый_клиент':'🆕 Новый клиент','продление':'🔄 Продление','входящий_вопрос':'📞 Входящий вопрос'};
+  const TONE_COLORS = {'позитивная':'#0F6E56','нейтральная':'#BA7517','негативная':'#A32D2D'};
+  const TONE_BG    = {'позитивная':'#EAF3DE','нейтральная':'#FAEEDA','негативная':'#FCEBEB'};
+
+  // Оценки
+  const chips = SCORE_KEYS
+    .filter(k => d[k] !== null && d[k] !== undefined)
+    .map(k => {
+      const v = parseFloat(d[k]);
+      if (!v || isNaN(v)) return '';
+      const col = v>=7?'#0F6E56':v>=5?'#BA7517':'#A32D2D';
+      const bg  = v>=7?'#EAF3DE':v>=5?'#FAEEDA':'#FCEBEB';
+      return `<span class="ai-call-score-chip" style="background:${bg};color:${col}">${SCORE_LABELS[k]||k}: ${v}</span>`;
+    }).filter(Boolean).join('');
+
+  const total = parseFloat(d['итог']) || null;
+  const totalCol = total ? (total>=7?'#0F6E56':total>=5?'#BA7517':'#A32D2D') : '#888';
+  const totalBg  = total ? (total>=7?'#EAF3DE':total>=5?'#FAEEDA':'#FCEBEB') : '#f0f0ec';
+  const totalChip = total ? `<span class="ai-call-total" style="background:${totalBg};color:${totalCol}">Итог: ${total.toFixed(1)}/10</span>` : '';
+
+  // Тональность
+  const tone = (d['тональность_клиента']||'').toLowerCase();
+  const toneChip = tone ? `<span class="ai-call-meta-chip" style="background:${TONE_BG[tone]||'#f0f0ec'};color:${TONE_COLORS[tone]||'#555'};border:none">😊 ${d['тональность_клиента']}</span>` : '';
+
+  // Отзыв клиента
+  const feedback = d['отзыв_клиента'] && d['отзыв_клиента'] !== 'null' ? d['отзыв_клиента'] : null;
+  const feedbackBlock = feedback ? `<span class="ai-call-meta-chip">💬 «${feedback}»</span>` : '';
+
+  // Тема обращения (для сервисных)
+  const tema = d['тема_обращения'] && d['тема_обращения'] !== 'null' ? d['тема_обращения'] : null;
+  const temaBlock = tema ? `<span class="ai-call-meta-chip">🏷️ ${tema}</span>` : '';
+
+  const typeRu = TYPE_RU[d['тип']] || d['тип'] || '?';
+
+  return `
+    <div class="ai-call-result">
+      <div class="ai-call-result-header">
+        🤖 AI-анализ звонка &nbsp;·&nbsp; <span style="font-weight:400;text-transform:none;font-size:11px">${typeRu}</span>
+        ${totalChip ? '&nbsp;·&nbsp;' + totalChip : ''}
+      </div>
+      <div class="ai-call-result-body">
+        <div class="ai-call-scores">${chips}</div>
+        ${d['резюме'] ? `<div class="ai-call-text-block resume"><div class="ai-call-text-label">📋 Что произошло</div><div class="ai-call-text-val">${d['резюме']}</div></div>` : ''}
+        ${d['главная_ошибка'] ? `<div class="ai-call-text-block error"><div class="ai-call-text-label">⚠️ Главная ошибка</div><div class="ai-call-text-val">${d['главная_ошибка']}</div></div>` : ''}
+        ${d['совет'] ? `<div class="ai-call-text-block tip"><div class="ai-call-text-label">✅ Совет на следующий звонок</div><div class="ai-call-text-val">${d['совет']}</div></div>` : ''}
+        ${(toneChip || feedbackBlock || temaBlock) ? `<div class="ai-call-meta">${toneChip}${feedbackBlock}${temaBlock}</div>` : ''}
+      </div>
+    </div>`;
+}
+
+// ====================================================
+// PAGE 4: СЕРВИСНЫЕ ЗВОНКИ
+// ====================================================
+let svcSeg = 'all';
+
+function setSvcSeg(val, el) {
+  svcSeg = val;
+  el.closest('.seg-tabs').querySelectorAll('.seg-tab').forEach(t=>t.classList.remove('act'));
+  el.classList.add('act');
+  page4NeedsRender = true;
+  renderPage4(true);
+}
+
+function renderPage4(force) {
+  if (!force && !page4NeedsRender) {
+    restoreGcResult('svc');
+    return;
+  }
+  page4NeedsRender = false;
+
+  const svcTypes = ['входящий_вопрос','ничего_не_произошло'];
+  const rows = filteredRows('all').filter(r => {
+    const t = getCol(r,'ТИП_ЗВОНКА');
+    if (svcSeg === 'all') return svcTypes.includes(t);
+    return t === svcSeg;
+  });
+
+  buildSvcKPI(rows);
+  buildSvcTopics(rows);
+  buildSvcTrend(rows);
+  buildSvcCallsTable(rows);
+  restoreGcResult('svc'); // восстановит если есть, иначе оставит пустым
+}
+
+function renderPage5() {
+  const promptEl = document.getElementById('admin-prompt');
+  const editLink = document.getElementById('settings-edit-link');
+  const editLinkInline = document.getElementById('settings-edit-link-inline');
+  const editUrl = (adminData && adminData.settings_edit_url) || dashboardMeta.settings_edit_url || '#';
+
+  if (editLink) editLink.href = editUrl;
+  if (editLinkInline) editLinkInline.href = editUrl;
+  if (promptEl) promptEl.textContent = (adminData && adminData.prompt) || 'Нет данных';
+
+  const kv = document.getElementById('admin-kv');
+  if (kv) {
+    kv.innerHTML = `
+      <div class="admin-stat"><div class="lbl">Мин. длительность</div><div class="val">${adminData?.min_duration_seconds || '—'} сек</div><div class="sub">Настройки!B1</div></div>
+      <div class="admin-stat"><div class="lbl">Мин. слов клиента</div><div class="val">${adminData?.min_client_words || dashboardMeta.min_client_words || '—'}</div><div class="sub">Порог после STT</div></div>
+      <div class="admin-stat"><div class="lbl">Анализ</div><div class="val">${adminData?.analysis_enabled || '—'}</div><div class="sub">Настройки!C1</div></div>
+      <div class="admin-stat"><div class="lbl">Промпт изменен</div><div class="val">${adminData?.prompt_changed_at || '—'}</div><div class="sub">Настройки!D1</div></div>
+    `;
+  }
+
+  const progress = adminData?.progress || {};
+  const progressTable = document.getElementById('admin-progress-table');
+  if (progressTable) {
+    progressTable.innerHTML = `
+      <tr><th>Обработано</th><td>${progress.processed || '—'}</td></tr>
+      <tr><th>Осталось</th><td>${progress.remaining || '—'}</td></tr>
+      <tr><th>Ошибок</th><td>${progress.errors || '—'}</td></tr>
+      <tr><th>Последний запуск</th><td>${progress.started_at || '—'}</td></tr>
+    `;
+  }
+
+  const metaTable = document.getElementById('admin-meta-table');
+  if (metaTable) {
+    metaTable.innerHTML = `
+      <tr><th>Целевой балл</th><td>${TARGET_SCORE}</td></tr>
+      <tr><th>Автообновление</th><td>${Math.round(REFRESH_INTERVAL / 1000)} сек</td></tr>
+      <tr><th>Источник данных</th><td>Google Sheets CSV</td></tr>
+      <tr><th>Ссылка на настройки</th><td><a href="${editUrl}" target="_blank" rel="noreferrer">Открыть</a></td></tr>
+    `;
+  }
+}
+
+function buildSvcKPI(rows) {
+  const total = rows.length;
+  const scores = rows.map(r=>avgScore(r)).filter(v=>v!==null);
+  const avgS = scores.length ? scores.reduce((a,b)=>a+b,0)/scores.length : 0;
+  const durs = rows.map(r=>getNum(r,'ДЛИТЕЛЬНОСТЬ_МИН')).filter(v=>v!==null&&v>0);
+  const avgDur = durs.length ? durs.reduce((a,b)=>a+b,0)/durs.length : 0;
+  const fmtDur = mins => { const s = Math.round(mins * 60); return s >= 60 ? Math.floor(s/60)+'м '+(s%60)+'с' : s+'с'; };
+  const byMgr = {};
+  rows.forEach(r=>{const m=getCol(r,'МЕНЕДЖЕР');if(m)byMgr[m]=(byMgr[m]||0)+1;});
+  const topMgr = Object.entries(byMgr).sort((a,b)=>b[1]-a[1])[0];
+
+  document.getElementById('kpi-svc').innerHTML = `
+    <div class="kpi"><div class="lbl">Сервисных звонков</div><div class="val" style="color:#534AB7">${total}</div><div class="sub">за выбранный период</div></div>
+    <div class="kpi"><div class="lbl">Средний балл</div><div class="val ${avgS>=TARGET_SCORE?'grn':avgS>=5.5?'amb':'red'}">${avgS.toFixed(1)}</div><div class="sub">при цели ${TARGET_SCORE}</div></div>
+    <div class="kpi"><div class="lbl">Ср. длительность</div><div class="val" style="font-size:20px">${fmtDur(avgDur)}</div><div class="sub">${durs.length} звонков с данными</div></div>
+    <div class="kpi"><div class="lbl">Наибольше звонков</div><div class="val" style="font-size:18px">${topMgr?topMgr[0].split(' ').pop():'—'}</div><div class="sub">${topMgr?topMgr[1]+' звонков':''}</div></div>
+    <div class="kpi"><div class="lbl">Менеджеров</div><div class="val">${Object.keys(byMgr).length}</div><div class="sub">принимали обращения</div></div>
+  `;
+}
+
+function buildSvcTopics(rows) {
+  const el = document.getElementById('svc-topics');
+  // Ищем подходящую колонку с темой
+  const topicCol = ['ТЕМА','ТЕМА_ЗВОНКА','ТЕМА_ОБРАЩЕНИЯ','КРАТКОЕ_СОДЕРЖАНИЕ'].find(c=>c in colIdx);
+  if (topicCol) {
+    // Группируем по точному значению
+    const freq = {};
+    rows.forEach(r=>{
+      let v = getCol(r,topicCol); if(!v||v.length<2) return;
+      if(v.length>60) v=v.slice(0,60)+'…';
+      freq[v]=(freq[v]||0)+1;
+    });
+    const sorted = Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,15);
+    if (!sorted.length){el.innerHTML='<div style="color:#aaa;font-size:13px;padding:8px">Нет данных</div>';return;}
+    const max=sorted[0][1];
+    el.innerHTML=sorted.map(([label,cnt],i)=>`
+      <div class="topic-item">
+        <div class="topic-rank">${i+1}</div>
+        <div class="topic-label">${label}</div>
+        <div class="topic-bar-wrap"><div class="topic-bar-fill" style="width:${Math.round(cnt/max*100)}%"></div></div>
+        <div class="topic-count">${cnt}</div>
+      </div>`).join('');
+  } else {
+    // Keyword frequency из ИТОГ
+    const textCol = ['ИТОГ','САММАРИ','КРАТКОЕ_СОДЕРЖАНИЕ'].find(c=>c in colIdx);
+    if (!textCol){el.innerHTML='<div style="color:#aaa;font-size:13px;padding:8px">Колонка с темой не найдена в таблице</div>';return;}
+    const stop=new Set(['и','в','на','с','по','из','для','от','не','это','как','то','что','который','при','за','а','или','но','к','о','об']);
+    const freq={};
+    rows.forEach(r=>{
+      const v=getCol(r,textCol); if(!v) return;
+      v.toLowerCase().split(/[^а-яё\w]+/).forEach(w=>{
+        if(w.length>3&&!stop.has(w)) freq[w]=(freq[w]||0)+1;
+      });
+    });
+    const sorted=Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,15);
+    if(!sorted.length){el.innerHTML='<div style="color:#aaa;font-size:13px;padding:8px">Нет текстовых данных</div>';return;}
+    const max=sorted[0][1];
+    el.innerHTML=sorted.map(([label,cnt],i)=>`
+      <div class="topic-item">
+        <div class="topic-rank">${i+1}</div>
+        <div class="topic-label">${label}</div>
+        <div class="topic-bar-wrap"><div class="topic-bar-fill" style="width:${Math.round(cnt/max*100)}%"></div></div>
+        <div class="topic-count">${cnt}</div>
+      </div>`).join('');
+  }
+}
+
+function buildSvcTrend(rows) {
+  destroyChart('svctrend');
+  const byDate={};
+  rows.forEach(r=>{
+    const dk=getDateKey(r); if(!dk) return;
+    byDate[dk]=(byDate[dk]||0)+1;
+  });
+  const keys=Object.keys(byDate).sort();
+  const el=document.getElementById('c_svc_trend');
+  if(!el) return;
+  charts['svctrend']=new Chart(el,{
+    type:'bar',
+    data:{labels:keys.map(fmtDateKey),datasets:[{data:keys.map(k=>byDate[k]),backgroundColor:'rgba(83,74,183,0.65)',borderWidth:0,borderRadius:4}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+      scales:{x:{ticks:{font:{size:10},maxRotation:45,autoSkip:true,maxTicksLimit:14},grid:{display:false}},y:{ticks:{font:{size:11}}}}}
+  });
+}
+
+function buildSvcCallsTable(rows) {
+  const visibleCols=['ДАТА','МЕНЕДЖЕР','ДЛИТЕЛЬНОСТЬ_МИН','ТЕМА_ОБРАЩЕНИЯ','ТОНАЛЬНОСТЬ_КЛИЕНТА','ОТЗЫВ_КЛИЕНТА'];
+  const visCols=visibleCols.filter(c=>c in colIdx);
+  const sorted=[...rows].sort((a,b)=>(getDateKey(b)||'').localeCompare(getDateKey(a)||''));
+  const show=sorted.slice(0,100);
+
+  document.getElementById('svc-calls-thead').innerHTML='<tr>'+visCols.map(c=>`<th>${c.toLowerCase().replace(/_/g,'<br>')}</th>`).join('')+'<th style="width:24px"></th></tr>';
+  document.getElementById('svc-calls-tbody').innerHTML=show.map((r,ri)=>{
+    const rowId='svc_'+ri;
+    const main='<tr class="calls-table expandable-row" onclick="toggleCallDetail(\''+rowId+'\')">'+visCols.map(c=>{
+      let v=getCol(r,c)||'—';
+      if (c==='ТОНАЛЬНОСТЬ_КЛИЕНТА' && v !== '—') {
+        const toneMap = {
+          'позитивная': ['#EAF3DE','#0F6E56'],
+          'нейтральная': ['#FAEEDA','#BA7517'],
+          'негативная': ['#FCEBEB','#A32D2D'],
+        };
+        const tone = toneMap[v.toLowerCase()];
+        if (tone) v = `<span class="badge" style="background:${tone[0]};color:${tone[1]}">${v}</span>`;
+      }
+      if (c==='ОТЗЫВ_КЛИЕНТА' && v.length > 80) v = escapeHtml(v.slice(0, 80)) + '…';
+      return `<td>${v}</td>`;
+    }).join('')+'<td style="color:#ccc;font-size:11px;text-align:center;user-select:none">▾</td></tr>';
+    const detailHTML = buildCallDetailHTML(r, visCols);
+    const detail='<tr class="expand-row-detail" id="'+rowId+'"><td colspan="'+(visCols.length+1)+'" style="padding:0;border-bottom:2px solid #e5e5e0"><div class="expand-inner" style="padding:14px 18px">'+detailHTML+'</div></td></tr>';
+    return main+detail;
+  }).join('');
+}
+
+function closeModal(e) {
+  if(e.target===document.getElementById('transcript-modal'))
+    document.getElementById('transcript-modal').classList.remove('open');
+}
+
+// ====================================================
+// TABS & SEGMENTS
+// ====================================================
+function showTab(i) {
+  document.querySelectorAll('.tab').forEach((t,j)=>t.classList.toggle('act',i===j));
+  document.querySelectorAll('.page').forEach((p,j)=>p.classList.toggle('act',i===j));
+  if (i===4) renderPage4();
+  if (i===5) renderPage5();
+}
+
+function setSeg(tab, value, el) {
+  seg[tab]=value;
+  el.closest('.seg-tabs').querySelectorAll('.seg-tab').forEach(t=>t.classList.remove('act'));
+  el.classList.add('act');
+  if (tab===0) renderPage0();
+  if (tab===1) renderPage1();
+  if (tab===2) renderPage2();
+}
+
+// ====================================================
+// CALENDAR
+// ====================================================
+function fmtDate(d) { return d.getDate().toString().padStart(2,'0')+'.'+(d.getMonth()+1).toString().padStart(2,'0')+'.'+d.getFullYear(); }
+function updateDateLabel() {
+  document.getElementById('date-label').textContent = calFrom&&calTo ? fmtDate(calFrom)+' — '+fmtDate(calTo) : '…';
+}
+
+function toggleCal() {
+  const p=document.getElementById('cal-popover');
+  p.classList.toggle('open');
+  if (p.classList.contains('open')) renderCalendars();
+}
+function closeCal(){document.getElementById('cal-popover').classList.remove('open');}
+
+function renderCalendars() {
+  const row=document.getElementById('cal-grid-row'); row.innerHTML='';
+  row.appendChild(buildCal(calMonth1,true)); row.appendChild(buildCal(calMonth2,false));
+  document.getElementById('cal-from-inp').value=calFrom?fmtDate(calFrom):'';
+  document.getElementById('cal-to-inp').value=calTo?fmtDate(calTo):'';
+}
+
+function buildCal(monthDate,isLeft){
+  const d=new Date(monthDate); const wrap=document.createElement('div'); wrap.className='cal-month';
+  const months=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+  const hdr=document.createElement('div'); hdr.className='cal-month-header';
+  hdr.innerHTML=`<button class="cal-nav" onclick="navCal(-1,${isLeft?1:0})">&lsaquo;</button><span class="cal-month-name">${months[d.getMonth()]} ${d.getFullYear()}</span><button class="cal-nav" onclick="navCal(1,${isLeft?1:0})">&rsaquo;</button>`;
+  wrap.appendChild(hdr);
+  const grid=document.createElement('div'); grid.className='cal-grid';
+  ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].forEach(dn=>{const s=document.createElement('div');s.className='cal-day-name';s.textContent=dn;grid.appendChild(s);});
+  const first=new Date(d.getFullYear(),d.getMonth(),1);
+  let dow=first.getDay(); dow=dow===0?6:dow-1;
+  for(let i=0;i<dow;i++){const e=document.createElement('div');e.className='cal-day empty';e.textContent='x';grid.appendChild(e);}
+  const total=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
+  for(let i=1;i<=total;i++){
+    const day=document.createElement('div'); day.className='cal-day'; day.textContent=i;
+    const cur=new Date(d.getFullYear(),d.getMonth(),i);
+    const ts=cur.getTime();
+    if(calFrom&&ts===calFrom.getTime())day.classList.add('start');
+    else if(calTo&&ts===calTo.getTime())day.classList.add('end');
+    else if(calFrom&&calTo&&ts>calFrom.getTime()&&ts<calTo.getTime())day.classList.add('in-range');
+    day.onclick=()=>pickDay(cur); grid.appendChild(day);
+  }
+  wrap.appendChild(grid); return wrap;
+}
+
+function pickDay(d){
+  if(calPickState===0){calTmpFrom=d;calFrom=d;calTo=d;calPickState=1;}
+  else{if(d<calTmpFrom){calFrom=d;calTo=calTmpFrom;}else{calFrom=calTmpFrom;calTo=d;}calPickState=0;}
+  renderCalendars();
+}
+
+function navCal(dir,which){
+  if(which===1){calMonth1=new Date(calMonth1.getFullYear(),calMonth1.getMonth()+dir,1);}
+  else{calMonth2=new Date(calMonth2.getFullYear(),calMonth2.getMonth()+dir,1);}
+  renderCalendars();
+}
+
+function setPreset(val,label,el){
+  document.querySelectorAll('.cal-preset').forEach(p=>p.classList.remove('act')); el.classList.add('act');
+  if(val==='all'){ const dates=allRows.map(r=>getDate(r)).filter(Boolean); calFrom=new Date(Math.min(...dates)); calTo=new Date(Math.max(...dates)); }
+  else { const dates=allRows.map(r=>getDate(r)).filter(Boolean); calTo=new Date(Math.max(...dates)); calFrom=new Date(calTo.getTime()-val*86400000); }
+  calMonth1=new Date(calFrom.getFullYear(),calFrom.getMonth(),1);
+  calMonth2=new Date(calTo.getFullYear(),calTo.getMonth(),1);
+  if(calMonth1.getTime()===calMonth2.getTime()) calMonth1=new Date(calTo.getFullYear(),calTo.getMonth()-1,1);
+  renderCalendars();
+}
+
+function applyCal(){ updateDateLabel(); closeCal(); clearGcCache(); renderAll(); }
+
+document.addEventListener('click',e=>{
+  const pop=document.getElementById('cal-popover');
+  const btn=document.getElementById('date-btn');
+  if(!pop.contains(e.target)&&!btn.contains(e.target)) closeCal();
+});
+
+// ====================================================
+// CHART HELPERS
+// ====================================================
+function destroyChart(key){ if(charts[key]){ charts[key].destroy(); delete charts[key]; }}
+
+Chart.defaults.font.family='-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
+Chart.defaults.color='#888';
+
+// ====================================================
+// GIGACHAT AI ANALYSIS
+// ====================================================
+async function requestGigaChat(mode) {
+  const isMgr = mode === 'mgr';
+  const isSvc = mode === 'svc';
+  const insightsEl = document.getElementById(isMgr ? 'ai-mgr-insights' : isSvc ? 'ai-svc-insights' : 'ai-insights');
+  const summaryEl  = document.getElementById(isSvc ? 'ai-svc-summary' : 'ai-summary');
+  const badgeEl    = document.getElementById(isMgr ? 'ai-mgr-badge' : isSvc ? 'ai-svc-badge' : 'ai-badge');
+  const statusEl   = document.getElementById(isSvc ? 'ai-svc-status' : 'ai-status');
+
+  document.querySelectorAll('.ai-refresh-btn').forEach(b => b.disabled = true);
+
+  if (statusEl) {
+    statusEl.style.display = '';
+    statusEl.innerHTML = '<div class="ai-loading"><div class="ai-spinner"></div> GigaChat анализирует данные… обычно 5–15 секунд</div>';
+  }
+  if (summaryEl) summaryEl.style.display = 'none';
+  insightsEl.innerHTML = '';
+
+  const from = calFrom ? `${calFrom.getFullYear()}-${String(calFrom.getMonth()+1).padStart(2,'0')}-${String(calFrom.getDate()).padStart(2,'0')}` : '';
+  const to   = calTo   ? `${calTo.getFullYear()}-${String(calTo.getMonth()+1).padStart(2,'0')}-${String(calTo.getDate()).padStart(2,'0')}` : '';
+  let type;
+  if (isSvc) type = encodeURIComponent(svcSeg !== 'all' ? svcSeg : 'входящий_вопрос');
+  else type = seg[0] !== 'all' ? encodeURIComponent(seg[0]) : 'all';
+
+  try {
+    const resp = await fetch(`/api/analyze?from=${from}&to=${to}&type=${type}`);
+    const data = await resp.json();
+
+    if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+
+    // Update badge
+    if (badgeEl) { badgeEl.textContent = 'GigaChat'; badgeEl.style.background='#E1F5EE'; badgeEl.style.color='#0F6E56'; }
+
+    // Render insights
+    const blocks = [
+      { key: 'critical', cls: 'danger', icon: '⚠' },
+      { key: 'warning',  cls: 'warn',   icon: '⚡' },
+      { key: 'positive', cls: 'ok',     icon: '✅' },
+    ];
+
+    let html = '';
+    if (isMgr) {
+      // For manager tab: show all 3 blocks in a 2-col grid
+      const filled = blocks.filter(b => data[b.key]);
+      html = filled.map(b => `
+        <div class="ai-insight ${b.cls}">
+          <div class="ai-i-title">${b.icon} ${data[b.key].title || b.key}</div>
+          <p>${data[b.key].text || ''}</p>
+        </div>`).join('');
+    } else {
+      html = blocks.filter(b => data[b.key]).map(b => `
+        <div class="ai-insight ${b.cls}">
+          <div class="ai-i-title">${b.icon} ${data[b.key].title || b.key}</div>
+          <p>${data[b.key].text || ''}</p>
+        </div>`).join('');
+    }
+    insightsEl.innerHTML = html || '<div style="color:#aaa;font-size:13px;padding:8px">Нет данных от GigaChat</div>';
+
+    if (summaryEl && data.summary) {
+      summaryEl.style.display = '';
+      summaryEl.innerHTML = `<strong>Вывод GigaChat:</strong> ${data.summary}`;
+    }
+    if (statusEl) statusEl.style.display = 'none';
+
+    // Сохраняем в кэш
+    const cacheKey = isSvc ? 'svc' : isMgr ? 'mgr' : 'main';
+    saveGcResult(cacheKey,
+      insightsEl.innerHTML,
+      summaryEl ? summaryEl.innerHTML : null,
+      badgeEl ? { text: badgeEl.textContent, bg: badgeEl.style.background, color: badgeEl.style.color } : null
+    );
+
+  } catch(e) {
+    if (statusEl) {
+      statusEl.innerHTML = `<div style="background:#FCEBEB;border-radius:8px;padding:12px;font-size:13px;color:#A32D2D;margin-bottom:10px">⚠ ${e.message}</div>`;
+    } else {
+      insightsEl.innerHTML = `<div style="color:#A32D2D;font-size:13px;padding:8px">⚠ ${e.message}</div>`;
+    }
+  } finally {
+    document.querySelectorAll('.ai-refresh-btn').forEach(b => b.disabled = false);
+  }
+}
+
+// ====================================================
+// INIT
+// ====================================================
+loadData();
+</script>
+</body>
+</html>
